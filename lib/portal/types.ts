@@ -94,7 +94,7 @@ export interface KeywordsPopoverStyle {
   maxHeight: number;
 }
 
-export const TIPOS_EMPAQUE = ['CAJA', 'SOBRE', 'BOLSA'] as const;
+export const TIPOS_EMPAQUE = ['CAJA', 'BOLSA', 'SOBRE', 'OTRO'] as const;
 export const ESTADOS_DISPONIBLES = ['RECIBIDO', 'ENVIADO', 'ENTREGADO'] as const;
 
 export function formatDateForInput(d: Date): string {
