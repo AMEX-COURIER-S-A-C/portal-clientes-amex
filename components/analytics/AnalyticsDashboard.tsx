@@ -436,12 +436,6 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
     return Math.ceil((max * 1.1) / 50) * 50;
   }, [data?.tendencia_diaria]);
 
-  const maxClientEvents = useMemo(() => {
-    if (!data?.clientes?.length) return 1;
-    const max = Math.max(...data.clientes.map(c => c.total_eventos));
-    return max > 0 ? max : 1;
-  }, [data?.clientes]);
-
   const maxClientInteractions = useMemo(() => {
     if (!data?.clientes?.length) return 1;
     const max = Math.max(...data.clientes.map(c => (c.total_interacciones ?? (c.total_eventos + (c.correos_enviados || 0)))));
@@ -453,35 +447,6 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
   const distribucion = data?.distribucion;
   const horas = distribucion?.horas || [];
   const maxHourCount = Math.max(...horas.map(h => h.cantidad), 1);
-
-  const clientesEnRiesgoTop = useMemo(
-    () => (data?.clientes || [])
-      .filter(c => c.en_riesgo)
-      .sort((a, b) => (b.dias_sin_actividad || 0) - (a.dias_sin_actividad || 0))
-      .slice(0, 5),
-    [data?.clientes]
-  );
-
-  const nuncaIngresaronTop = useMemo(
-    () => (data?.clientes || [])
-      .filter(c => c.nunca_ingreso)
-      .sort((a, b) => (b.correos_enviados || 0) - (a.correos_enviados || 0))
-      .slice(0, 5),
-    [data?.clientes]
-  );
-
-  const oportunidadesTop = useMemo(
-    () => (data?.clientes || [])
-      .filter(c => (c.paquetes_estimados || 0) > 0)
-      .sort((a, b) => {
-        // Menor uso por paquete primero; a igual ratio, mayor volumen de paquetes.
-        const ratioA = (a.total_eventos + 1) / ((a.paquetes_estimados || 0) + 1);
-        const ratioB = (b.total_eventos + 1) / ((b.paquetes_estimados || 0) + 1);
-        return ratioA - ratioB || (b.paquetes_estimados || 0) - (a.paquetes_estimados || 0);
-      })
-      .slice(0, 6),
-    [data?.clientes]
-  );
 
   const topClienteActivo = useMemo(() => {
     const candidates = (data?.clientes || []).filter(c => c.total_eventos > 0);
@@ -1536,137 +1501,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
         </div>
       </div>
 
-      {/* 7. Oportunidades de Recuperación */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <h3 style={sectionTitleStyle}>Oportunidades de Recuperación</h3>
-            <p style={sectionSubtitleStyle}>
-              Clientes accionables: cuentas que dejaron de entrar y clientes con volumen de paquetes pero bajo uso del portal.
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '14px' }}>
-
-          {/* Clientes a recuperar */}
-          <div style={{ ...kpiCardStyle, padding: '18px 20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px' }}>
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>Clientes a Recuperar</div>
-                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '1px' }}>
-                  En riesgo (+30 días sin actividad) o que nunca ingresaron
-                </div>
-              </div>
-              <div style={{ width: '30px', height: '30px', borderRadius: '8px', backgroundColor: '#fef2f214', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Clock style={{ width: '15px', height: '15px', color: '#dc2626' }} />
-              </div>
-            </div>
-
-            {clientesEnRiesgoTop.length === 0 && nuncaIngresaronTop.length === 0 ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#059669', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px', padding: '10px 12px' }}>
-                <CheckCircle2 style={{ width: '15px', height: '15px' }} />
-                No hay clientes en riesgo ni cuentas sin login.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {clientesEnRiesgoTop.map(c => (
-                  <div key={`riesgo-${c.email}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '8px 0', borderTop: '1px solid #f1f5f9' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {c.nombre_completo}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {c.email} · {c.paquetes_estimados.toLocaleString()} paquete(s)
-                      </div>
-                    </div>
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#b91c1c', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '999px', padding: '2px 8px', whiteSpace: 'nowrap' }}>
-                      {c.dias_sin_actividad ?? 0} d sin actividad
-                    </span>
-                  </div>
-                ))}
-
-                {nuncaIngresaronTop.map(c => (
-                  <div key={`nunca-${c.email}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '8px 0', borderTop: '1px solid #f1f5f9' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {c.nombre_completo}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {c.email} · {c.correos_enviados.toLocaleString()} correo(s) recibido(s)
-                      </div>
-                    </div>
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#b45309', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '999px', padding: '2px 8px', whiteSpace: 'nowrap' }}>
-                      Nunca ingresó
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Más paquetes, menos uso */}
-          <div style={{ ...kpiCardStyle, padding: '18px 20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px' }}>
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>Más Paquetes, Menos Uso</div>
-                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '1px' }}>
-                  Menor actividad por paquete · la barra muestra eventos reales
-                </div>
-              </div>
-              <div style={{ width: '30px', height: '30px', borderRadius: '8px', backgroundColor: '#fff7ed14', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Package style={{ width: '15px', height: '15px', color: '#ea580c' }} />
-              </div>
-            </div>
-
-            {oportunidadesTop.length === 0 ? (
-              <div style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic', padding: '12px 0' }}>
-                Sin clientes con paquetes registrados.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
-                {oportunidadesTop.map(c => {
-                  const pctEventos = (c.total_eventos / maxClientEvents) * 100;
-                  const ratio = c.total_eventos / (c.paquetes_estimados || 1);
-                  const ratioLabel = ratio === 0 ? '0' : ratio < 0.1 ? '<0.1' : String(Math.round(ratio * 10) / 10);
-                  return (
-                    <div key={`paquetes-${c.email}`} title={`${c.nombre_completo} (${c.email})`}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '11.5px', marginBottom: '2px' }}>
-                        <span style={{ color: '#0f172a', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
-                          {c.nombre_completo}
-                        </span>
-                        <span style={{ color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                          {c.paquetes_estimados.toLocaleString()} pkg · {c.total_eventos.toLocaleString()} ev.
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#94a3b8', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {c.email}
-                      </div>
-                      {c.total_eventos === 0 ? (
-                        <div style={{ fontSize: '9.5px', color: '#dc2626', fontWeight: 600 }}>
-                          Sin actividad en el período
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <div style={{ flex: 1, height: '6px', borderRadius: '999px', backgroundColor: '#f1f5f9', overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.max(pctEventos, 3)}%`, height: '100%', borderRadius: '999px', backgroundColor: '#f97316' }} />
-                          </div>
-                          <span style={{ fontSize: '9.5px', color: '#94a3b8', whiteSpace: 'nowrap', minWidth: '54px', textAlign: 'right' }}>
-                            {ratioLabel} ev/pkg
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-        </div>
-      </div>
-
-      {/* 8. Tabla de Directorio Completo de Clientes y Auditoría de Uso */}
+      {/* 7. Tabla de Directorio Completo de Clientes y Auditoría de Uso */}
       <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', overflow: 'hidden' }}>
         
         {/* Cabecera de la Tabla y Filtros */}
