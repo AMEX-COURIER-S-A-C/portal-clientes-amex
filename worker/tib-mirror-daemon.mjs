@@ -126,9 +126,11 @@ let cycleCounter = 0;
 let isSyncRunning = false;
 const POLL_INTERVAL_MS = FAST_INTERVAL_MS;
 
-const sb = createClient(PORTAL_URL, PORTAL_SERVICE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const sb = PORTAL_SERVICE_KEY
+  ? createClient(PORTAL_URL, PORTAL_SERVICE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null;
 
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
 
@@ -167,6 +169,94 @@ function cleanExactString(str) {
     .trim()
     .toUpperCase()
     .replace(/\s+/g, ' ');
+}
+
+export function applyExistingPortalPreservation(
+  entry,
+  existing,
+  { hasUsuarioIdColumn = false, clientIdMap = null } = {}
+) {
+  if (!existing) return entry;
+
+  if (!entry.record.tib_imagen_url && existing.tib_imagen_url) {
+    entry.record.tib_imagen_url = existing.tib_imagen_url;
+  }
+  if (existing.creado_en) {
+    entry.record.creado_en = existing.creado_en;
+  }
+  const existingStatus = String(existing.estado_tib || '').trim().toUpperCase();
+  if ((STATUS_PRIORITY[existingStatus] || 0) > entry.priority) {
+    entry.record.estado_tib = existingStatus;
+    entry.statusTib = existingStatus;
+    entry.priority = STATUS_PRIORITY[existingStatus] || entry.priority;
+  }
+  const existingOwner = String(existing.usuario_email || '').trim().toLowerCase();
+  if (existingOwner && entry.matchedEmails && entry.matchedEmails.has(existingOwner)) {
+    entry.record.usuario_email = existingOwner;
+    entry.matchedEmail = existingOwner;
+    if (hasUsuarioIdColumn && clientIdMap) {
+      entry.record.usuario_id = clientIdMap.get(existingOwner) || entry.record.usuario_id;
+    }
+  }
+  return entry;
+}
+
+export function doesRecordMatchExistingDb(existingDb, record) {
+  if (!existingDb || !record) return false;
+  return (
+    cleanExactString(existingDb.estado_tib) === cleanExactString(record.estado_tib) &&
+    cleanExactString(existingDb.nombre_consignatario) === cleanExactString(record.nombre_consignatario) &&
+    cleanExactString(existingDb.tracking) === cleanExactString(record.tracking) &&
+    Number(existingDb.peso_kg || 0).toFixed(2) === Number(record.peso_kg || 0).toFixed(2) &&
+    cleanExactString(existingDb.tipo_empaque) === cleanExactString(record.tipo_empaque) &&
+    (existingDb.tib_imagen_url || null) === (record.tib_imagen_url || null) &&
+    (existingDb.tib_ticket_pdf_url || null) === (record.tib_ticket_pdf_url || null) &&
+    cleanExactString(existingDb.ubicacion_almacen) === cleanExactString(record.ubicacion_almacen) &&
+    String(existingDb.usuario_email || '').trim().toLowerCase() ===
+      String(record.usuario_email || '').trim().toLowerCase()
+  );
+}
+
+export async function hydrateAndPreserveExistingPortalRecords({
+  sbClient,
+  processedWrsMap,
+  hasUsuarioIdColumn = false,
+  clientIdMap = null,
+  lookupChunkSize = 500,
+}) {
+  const existingDbByWr = new Map();
+  if (!processedWrsMap || processedWrsMap.size === 0) {
+    return existingDbByWr;
+  }
+
+  const wrKeys = Array.from(processedWrsMap.keys());
+  for (let i = 0; i < wrKeys.length; i += lookupChunkSize) {
+    const slice = wrKeys.slice(i, i + lookupChunkSize);
+    const { data: existingRows, error: existingErr } = await sbClient
+      .from('paquetes_portal')
+      .select(
+        'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
+      )
+      .in('numero_recibo_bodega', slice);
+
+    if (existingErr) {
+      throw new Error(
+        `Fallo al consultar paquetes_portal existentes (protección fail-closed): ${existingErr.message}`
+      );
+    }
+
+    for (const row of existingRows || []) {
+      existingDbByWr.set(row.numero_recibo_bodega, row);
+    }
+  }
+
+  for (const [canonicalWr, entry] of processedWrsMap.entries()) {
+    const existing = existingDbByWr.get(canonicalWr);
+    if (!existing) continue;
+    applyExistingPortalPreservation(entry, existing, { hasUsuarioIdColumn, clientIdMap });
+  }
+
+  return existingDbByWr;
 }
 
 function escapeHtml(val) {
@@ -1261,6 +1351,10 @@ async function runMirrorSyncCycle() {
   console.log(`[TIB-MIRROR 🔄 ${timeStr}] Ciclo #${cycleCounter}: Sincronización ${isFullSweep ? 'COMPLETA (60k paquetes)' : 'EXPRESS RECIBIDOS (Miami)'}...`);
 
   try {
+    if (!sb) {
+      throw new Error('Falta PORTAL_SUPABASE_SERVICE_ROLE_KEY para conectar con Supabase.');
+    }
+
     // 0. Detectar dinámicamente si existe la columna híbrida usuario_id en paquetes_portal
     const { error: colCheckErr } = await sb
       .from('paquetes_portal')
@@ -1498,49 +1592,16 @@ async function runMirrorSyncCycle() {
       });
     }
 
-    // 3.B. En TIB v2 (arranque inicial o barrido completo), cruzar con paquetes_portal existentes
-    // para preservar fotos históricas, timestamps originales y estados superiores, escribiendo solo deltas reales.
-    const existingDbByWr = new Map();
-    if (USE_TIB_V2 && processedWrsMap.size > 0 && (isInitialRun || isFullSweep)) {
-      const wrKeys = Array.from(processedWrsMap.keys());
-      const LOOKUP_CHUNK = 500;
-      for (let i = 0; i < wrKeys.length; i += LOOKUP_CHUNK) {
-        const slice = wrKeys.slice(i, i + LOOKUP_CHUNK);
-        const { data: existingRows } = await sb
-          .from('paquetes_portal')
-          .select('numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen')
-          .in('numero_recibo_bodega', slice);
-
-        for (const row of existingRows || []) {
-          existingDbByWr.set(row.numero_recibo_bodega, row);
-        }
-      }
-
-      for (const [canonicalWr, entry] of processedWrsMap.entries()) {
-        const existing = existingDbByWr.get(canonicalWr);
-        if (!existing) continue;
-
-        if (!entry.record.tib_imagen_url && existing.tib_imagen_url) {
-          entry.record.tib_imagen_url = existing.tib_imagen_url;
-        }
-        if (existing.creado_en) {
-          entry.record.creado_en = existing.creado_en;
-        }
-        const existingStatus = String(existing.estado_tib || '').trim().toUpperCase();
-        if ((STATUS_PRIORITY[existingStatus] || 0) > entry.priority) {
-          entry.record.estado_tib = existingStatus;
-          entry.statusTib = existingStatus;
-          entry.priority = STATUS_PRIORITY[existingStatus] || entry.priority;
-        }
-        const existingOwner = String(existing.usuario_email || '').trim().toLowerCase();
-        if (existingOwner && entry.matchedEmails.has(existingOwner)) {
-          entry.record.usuario_email = existingOwner;
-          entry.matchedEmail = existingOwner;
-          if (hasUsuarioIdColumn) {
-            entry.record.usuario_id = clientIdMap.get(existingOwner) || entry.record.usuario_id;
-          }
-        }
-      }
+    // 3.B. En TIB v2 (TODOS los ciclos: arranque, barrido completo y express), cruzar con paquetes_portal
+    // para preservar fotos históricas, timestamps originales y estados superiores, fallando en cerrado ante error de lectura.
+    let existingDbByWr = new Map();
+    if (USE_TIB_V2 && processedWrsMap.size > 0) {
+      existingDbByWr = await hydrateAndPreserveExistingPortalRecords({
+        sbClient: sb,
+        processedWrsMap,
+        hasUsuarioIdColumn,
+        clientIdMap,
+      });
     }
 
     // 4. Detección Inteligente de Cambios (Delta) y Transiciones de Estado:
@@ -1558,18 +1619,7 @@ async function runMirrorSyncCycle() {
         daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
 
         const existingDb = existingDbByWr.get(canonicalWr);
-        const matchesExistingDb =
-          USE_TIB_V2 &&
-          existingDb &&
-          cleanExactString(existingDb.estado_tib) === cleanExactString(entry.record.estado_tib) &&
-          cleanExactString(existingDb.nombre_consignatario) === cleanExactString(entry.record.nombre_consignatario) &&
-          cleanExactString(existingDb.tracking) === cleanExactString(entry.record.tracking) &&
-          Number(existingDb.peso_kg || 0).toFixed(2) === Number(entry.record.peso_kg || 0).toFixed(2) &&
-          cleanExactString(existingDb.tipo_empaque) === cleanExactString(entry.record.tipo_empaque) &&
-          (existingDb.tib_imagen_url || null) === (entry.record.tib_imagen_url || null) &&
-          (existingDb.tib_ticket_pdf_url || null) === (entry.record.tib_ticket_pdf_url || null) &&
-          cleanExactString(existingDb.ubicacion_almacen) === cleanExactString(entry.record.ubicacion_almacen) &&
-          String(existingDb.usuario_email || '').trim().toLowerCase() === String(entry.record.usuario_email || '').trim().toLowerCase();
+        const matchesExistingDb = USE_TIB_V2 && doesRecordMatchExistingDb(existingDb, entry.record);
 
         if (!matchesExistingDb) {
           // WR nuevo o diferente respecto a Supabase
@@ -1595,15 +1645,23 @@ async function runMirrorSyncCycle() {
         }
       } else if (cachedStatus !== entry.statusTib) {
         // WR existente cuyo estado avanzó (ej. RECIBIDO -> ENVIADO o ENVIADO -> ENTREGADO)
-        recordsToUpsert.push(entry.record);
+        const matchesExistingDb =
+          USE_TIB_V2 && doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
+        if (!matchesExistingDb) {
+          recordsToUpsert.push(entry.record);
+        }
         daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
 
         // NOTA: Notificaciones por correo a clientes de ENVIADO y ENTREGADO deshabilitadas temporalmente por solicitud.
         // La actualización en la base de datos se mantiene activa para que en el portal web siempre se vea el estado real.
       } else if (cachedFingerprint && cachedFingerprint !== currentFingerprint) {
         // WR existente cuyos datos fueron editados en TIB (ej. corrección de nombre_consignatario, peso, tracking o foto)
-        console.log(`[TIB-MIRROR ✏️] Edición detectada en TIB para ${canonicalWr}: "${entry.record.nombre_consignatario}" (${entry.statusTib})`);
-        recordsToUpsert.push(entry.record);
+        const matchesExistingDb =
+          USE_TIB_V2 && doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
+        if (!matchesExistingDb) {
+          console.log(`[TIB-MIRROR ✏️] Edición detectada en TIB para ${canonicalWr}: "${entry.record.nombre_consignatario}" (${entry.statusTib})`);
+          recordsToUpsert.push(entry.record);
+        }
         daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
       }
     }
@@ -1724,26 +1782,37 @@ async function runMirrorSyncCycle() {
 // -------------------------------------------------------------
 // 5. ARRANQUE DEL DEMONIO Y CONTROL DE CIERRE
 // -------------------------------------------------------------
-console.log(`======================================================`);
-console.log(`🚀 INICIANDO DEMONIO ESPEJO AMEX ⇄ TIB COURIER`);
-console.log(`Origen TIB: ${USE_TIB_V2 ? `Cargo System v2 (${TIB_V2_BASE_URL})` : `Legacy v1 (${TIB_URL})`}`);
-console.log(`Frecuencia: Express cada ${FAST_INTERVAL_MINUTES} min (RECIBIDO), Completo cada ${FULL_SWEEP_EVERY_N_CYCLES * FAST_INTERVAL_MINUTES} min`);
-console.log(`Base de datos destino: ${PORTAL_URL}`);
-console.log(`Servicio de correo: ${RESEND_FROM} (${DISABLE_EMAIL_NOTIFICATIONS ? 'PAUSADO por DISABLE_EMAIL_NOTIFICATIONS=true' : 'ACTIVO'})`);
-console.log(`======================================================`);
-
-// Primer ciclo inmediato
-runMirrorSyncCycle();
-
-// Intervalo recurrente
-const intervalId = setInterval(runMirrorSyncCycle, POLL_INTERVAL_MS);
-
-// Captura de señales para apagado limpio
-function handleShutdown(signal) {
-  console.log(`\n[TIB-MIRROR] Recibida señal ${signal}. Deteniendo demonio limpiamente...`);
-  clearInterval(intervalId);
-  process.exit(0);
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename);
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(__filename);
+  }
 }
 
-process.on('SIGINT', () => handleShutdown('SIGINT'));
-process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+if (isMainModule()) {
+  console.log(`======================================================`);
+  console.log(`🚀 INICIANDO DEMONIO ESPEJO AMEX ⇄ TIB COURIER`);
+  console.log(`Origen TIB: ${USE_TIB_V2 ? `Cargo System v2 (${TIB_V2_BASE_URL})` : `Legacy v1 (${TIB_URL})`}`);
+  console.log(`Frecuencia: Express cada ${FAST_INTERVAL_MINUTES} min (RECIBIDO), Completo cada ${FULL_SWEEP_EVERY_N_CYCLES * FAST_INTERVAL_MINUTES} min`);
+  console.log(`Base de datos destino: ${PORTAL_URL}`);
+  console.log(`Servicio de correo: ${RESEND_FROM} (${DISABLE_EMAIL_NOTIFICATIONS ? 'PAUSADO por DISABLE_EMAIL_NOTIFICATIONS=true' : 'ACTIVO'})`);
+  console.log(`======================================================`);
+
+  // Primer ciclo inmediato
+  runMirrorSyncCycle();
+
+  // Intervalo recurrente
+  const intervalId = setInterval(runMirrorSyncCycle, POLL_INTERVAL_MS);
+
+  // Captura de señales para apagado limpio
+  function handleShutdown(signal) {
+    console.log(`\n[TIB-MIRROR] Recibida señal ${signal}. Deteniendo demonio limpiamente...`);
+    clearInterval(intervalId);
+    process.exit(0);
+  }
+
+  process.on('SIGINT', () => handleShutdown('SIGINT'));
+  process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+}

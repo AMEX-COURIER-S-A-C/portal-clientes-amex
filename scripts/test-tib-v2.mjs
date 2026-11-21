@@ -132,3 +132,112 @@ test('ticket-link firma y verifica tokens aislados de los tokens de fotos', () =
   assert.equal(hasAvailableTicketPdf('null'), false);
   assert.equal(hasAvailableTicketPdf(null), false);
 });
+
+test('worker/tib-mirror-daemon preserva foto histórica, creado_en y estado superior en ciclos Express', async () => {
+  const {
+    applyExistingPortalPreservation,
+    doesRecordMatchExistingDb,
+    hydrateAndPreserveExistingPortalRecords,
+  } = await import('../worker/tib-mirror-daemon.mjs');
+
+  const legacyPhoto = 'https://www.tibcourier.com/global-courier/ajax/files/packageimg/foto_6afde97833fc09.99646198.png';
+  const v2Photo = 'https://www.tibgrupo.com/cargo_system/data/img/warehouse/new-photo.webp';
+
+  const makeEntry = (overrides = {}) => ({
+    priority: 1,
+    statusTib: 'RECIBIDO',
+    matchedEmail: 'cliente@example.com',
+    matchedEmails: new Set(['cliente@example.com', 'otro@example.com']),
+    record: {
+      numero_recibo_bodega: 'WR000505482',
+      nombre_consignatario: 'AMEX JORGE ANGULO',
+      tracking: '1679',
+      peso_kg: 2.1,
+      tipo_empaque: 'CAJA',
+      estado_tib: 'RECIBIDO',
+      tib_imagen_url: null,
+      tib_ticket_pdf_url: 'tibv2://receipt/505482',
+      ubicacion_almacen: null,
+      usuario_email: 'cliente@example.com',
+      creado_en: '2026-11-18T18:07:52.000Z',
+      ...overrides,
+    },
+  });
+
+  // 1. Ciclo Express con photoUrl: null preserva foto histórica, creado_en y estado ENVIADO
+  const entryExpress = makeEntry();
+  const existingDb = {
+    numero_recibo_bodega: 'WR000505482',
+    nombre_consignatario: 'AMEX JORGE ANGULO',
+    tracking: '1679',
+    peso_kg: 2.1,
+    tipo_empaque: 'CAJA',
+    estado_tib: 'ENVIADO',
+    tib_imagen_url: legacyPhoto,
+    tib_ticket_pdf_url: 'tibv2://receipt/505482',
+    ubicacion_almacen: null,
+    usuario_email: 'otro@example.com',
+    creado_en: '2026-11-18T13:07:52.000Z',
+  };
+
+  applyExistingPortalPreservation(entryExpress, existingDb);
+  assert.equal(entryExpress.record.tib_imagen_url, legacyPhoto);
+  assert.equal(entryExpress.record.estado_tib, 'ENVIADO');
+  assert.equal(entryExpress.statusTib, 'ENVIADO');
+  assert.equal(entryExpress.priority, 2);
+  assert.equal(entryExpress.record.creado_en, '2026-11-18T13:07:52.000Z');
+  assert.equal(entryExpress.record.usuario_email, 'otro@example.com');
+  assert.equal(doesRecordMatchExistingDb(existingDb, entryExpress.record), true);
+
+  // 2. Foto nueva .webp de TIB v2 sí reemplaza cuando viene poblada
+  const entryNewPhoto = makeEntry({ tib_imagen_url: v2Photo });
+  applyExistingPortalPreservation(entryNewPhoto, existingDb);
+  assert.equal(entryNewPhoto.record.tib_imagen_url, v2Photo);
+  assert.equal(doesRecordMatchExistingDb(existingDb, entryNewPhoto.record), false);
+
+  // 3. hydrateAndPreserveExistingPortalRecords consulta Supabase e hidrata el Map
+  const processedMap = new Map([['WR000505482', makeEntry()]]);
+  const mockSbOk = {
+    from() {
+      return {
+        select() {
+          return {
+            async in() {
+              return { data: [existingDb], error: null };
+            },
+          };
+        },
+      };
+    },
+  };
+  const hydrated = await hydrateAndPreserveExistingPortalRecords({
+    sbClient: mockSbOk,
+    processedWrsMap: processedMap,
+  });
+  assert.equal(hydrated.size, 1);
+  assert.equal(processedMap.get('WR000505482').record.tib_imagen_url, legacyPhoto);
+  assert.equal(processedMap.get('WR000505482').record.estado_tib, 'ENVIADO');
+
+  // 4. Protección fail-closed: si falla la lectura de Supabase, lanza error en lugar de escribir null
+  const mockSbErr = {
+    from() {
+      return {
+        select() {
+          return {
+            async in() {
+              return { data: null, error: { message: 'timeout de conexión' } };
+            },
+          };
+        },
+      };
+    },
+  };
+  await assert.rejects(
+    () =>
+      hydrateAndPreserveExistingPortalRecords({
+        sbClient: mockSbErr,
+        processedWrsMap: new Map([['WR000505482', makeEntry()]]),
+      }),
+    /fail-closed/i
+  );
+});
