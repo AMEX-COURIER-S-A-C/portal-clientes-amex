@@ -47,8 +47,12 @@ export interface WarehouseViewProps {
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
   filterWr: string;
   setFilterWr: React.Dispatch<React.SetStateAction<string>>;
+  appliedWr: string;
   filterTracking: string;
   setFilterTracking: React.Dispatch<React.SetStateAction<string>>;
+  appliedTracking: string;
+  handleClearWr: () => void;
+  handleClearTracking: () => void;
   filterConsignatario: string;
   setFilterConsignatario: React.Dispatch<React.SetStateAction<string>>;
   filterTipo: string;
@@ -106,8 +110,12 @@ export default function WarehouseView({
   setCurrentPage,
   filterWr,
   setFilterWr,
+  appliedWr,
   filterTracking,
   setFilterTracking,
+  appliedTracking,
+  handleClearWr,
+  handleClearTracking,
   filterConsignatario,
   setFilterConsignatario,
   filterTipo,
@@ -225,59 +233,189 @@ export default function WarehouseView({
         {/* Fila 1: 3 inputs amplios e independientes */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {/* Input # Warehouse */}
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            <Search style={{ position: 'absolute', left: '12px', width: '16px', height: '16px', color: '#9ca3af' }} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              height: '42px',
+              borderRadius: '6px',
+              border: '1px solid #d1d5db',
+              backgroundColor: '#ffffff',
+              overflow: 'hidden',
+              transition: 'border-color 0.15s ease',
+            }}
+          >
             <input
               type="text"
               value={filterWr}
-              onChange={(e) => {
-                setFilterWr(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setFilterWr(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleSearchClick(); }}
               placeholder="# Warehouse"
               style={{
-                width: '100%',
-                height: '42px',
-                paddingLeft: '38px',
-                paddingRight: '12px',
-                borderRadius: '6px',
-                border: '1px solid #d1d5db',
+                flex: 1,
+                minWidth: 0,
+                height: '100%',
+                paddingLeft: '14px',
+                paddingRight: '8px',
+                border: 'none',
                 fontSize: '13px',
                 color: '#111827',
                 outline: 'none',
-                backgroundColor: '#ffffff',
-                transition: 'border-color 0.15s ease',
+                backgroundColor: 'transparent',
               }}
             />
+            {filterWr && (
+              <button
+                type="button"
+                onClick={handleClearWr}
+                title="Limpiar # Warehouse"
+                aria-label="Limpiar # Warehouse"
+                style={{
+                  width: '20px',
+                  height: '20px',
+                  marginRight: '8px',
+                  flexShrink: 0,
+                  borderRadius: '50%',
+                  border: 'none',
+                  backgroundColor: '#f1f5f9',
+                  color: '#64748b',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                <X style={{ width: '12px', height: '12px' }} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSearchClick}
+              title="Buscar por # Warehouse"
+              aria-label="Buscar por # Warehouse"
+              style={{
+                width: '42px',
+                height: '100%',
+                flexShrink: 0,
+                border: 'none',
+                borderLeft: filterWr.trim() ? '1px solid #fed7aa' : '1px solid #e2e8f0',
+                backgroundColor: filterWr.trim() ? '#fff3e0' : '#f8fafc',
+                color: filterWr.trim() ? '#ff5722' : '#64748b',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                padding: 0,
+                transition: 'background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = '#ff5722';
+                e.currentTarget.style.borderLeftColor = '#ff5722';
+                e.currentTarget.style.color = '#ffffff';
+              }}
+              onMouseLeave={(e) => {
+                const hasText = Boolean(filterWr.trim());
+                e.currentTarget.style.backgroundColor = hasText ? '#fff3e0' : '#f8fafc';
+                e.currentTarget.style.borderLeftColor = hasText ? '#fed7aa' : '#e2e8f0';
+                e.currentTarget.style.color = hasText ? '#ff5722' : '#64748b';
+              }}
+            >
+              <Search style={{ width: '16px', height: '16px' }} />
+            </button>
           </div>
 
           {/* Input # Tracking */}
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            <Search style={{ position: 'absolute', left: '12px', width: '16px', height: '16px', color: '#9ca3af' }} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              height: '42px',
+              borderRadius: '6px',
+              border: '1px solid #d1d5db',
+              backgroundColor: '#ffffff',
+              overflow: 'hidden',
+              transition: 'border-color 0.15s ease',
+            }}
+          >
             <input
               type="text"
               value={filterTracking}
-              onChange={(e) => {
-                setFilterTracking(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setFilterTracking(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleSearchClick(); }}
               placeholder="# Tracking"
               style={{
-                width: '100%',
-                height: '42px',
-                paddingLeft: '38px',
-                paddingRight: '12px',
-                borderRadius: '6px',
-                border: '1px solid #d1d5db',
+                flex: 1,
+                minWidth: 0,
+                height: '100%',
+                paddingLeft: '14px',
+                paddingRight: '8px',
+                border: 'none',
                 fontSize: '13px',
                 color: '#111827',
                 outline: 'none',
-                backgroundColor: '#ffffff',
-                transition: 'border-color 0.15s ease',
+                backgroundColor: 'transparent',
               }}
             />
+            {filterTracking && (
+              <button
+                type="button"
+                onClick={handleClearTracking}
+                title="Limpiar # Tracking"
+                aria-label="Limpiar # Tracking"
+                style={{
+                  width: '20px',
+                  height: '20px',
+                  marginRight: '8px',
+                  flexShrink: 0,
+                  borderRadius: '50%',
+                  border: 'none',
+                  backgroundColor: '#f1f5f9',
+                  color: '#64748b',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                <X style={{ width: '12px', height: '12px' }} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSearchClick}
+              title="Buscar por # Tracking"
+              aria-label="Buscar por # Tracking"
+              style={{
+                width: '42px',
+                height: '100%',
+                flexShrink: 0,
+                border: 'none',
+                borderLeft: filterTracking.trim() ? '1px solid #fed7aa' : '1px solid #e2e8f0',
+                backgroundColor: filterTracking.trim() ? '#fff3e0' : '#f8fafc',
+                color: filterTracking.trim() ? '#ff5722' : '#64748b',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                padding: 0,
+                transition: 'background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = '#ff5722';
+                e.currentTarget.style.borderLeftColor = '#ff5722';
+                e.currentTarget.style.color = '#ffffff';
+              }}
+              onMouseLeave={(e) => {
+                const hasText = Boolean(filterTracking.trim());
+                e.currentTarget.style.backgroundColor = hasText ? '#fff3e0' : '#f8fafc';
+                e.currentTarget.style.borderLeftColor = hasText ? '#fed7aa' : '#e2e8f0';
+                e.currentTarget.style.color = hasText ? '#ff5722' : '#64748b';
+              }}
+            >
+              <Search style={{ width: '16px', height: '16px' }} />
+            </button>
           </div>
 
           {/* Buscador Integrado en Campo — Catálogo de Consignatarios */}
@@ -705,8 +843,8 @@ export default function WarehouseView({
               <ExcelExportDropdown
                 userEmail={userEmail}
                 filters={{
-                  wr: filterWr,
-                  tracking: filterTracking,
+                  wr: appliedWr,
+                  tracking: appliedTracking,
                   consignatario: filterConsignatario,
                   tipo: filterTipo,
                   estado: filterEstado,
@@ -1039,12 +1177,12 @@ export default function WarehouseView({
             <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
               Filtros aplicados:
             </span>
-            {filterWr.trim() && (
+            {appliedWr.trim() && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                {/^WR/i.test(filterWr.trim()) ? `#${filterWr.trim().toUpperCase()}` : `WR: ${filterWr.trim()}`}
+                {/^WR/i.test(appliedWr.trim()) ? `#${appliedWr.trim().toUpperCase()}` : `WR: ${appliedWr.trim()}`}
                 <button
                   type="button"
-                  onClick={() => { setFilterWr(''); setCurrentPage(1); }}
+                  onClick={handleClearWr}
                   aria-label="Quitar filtro WR"
                   style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                 >
@@ -1052,12 +1190,12 @@ export default function WarehouseView({
                 </button>
               </span>
             )}
-            {filterTracking.trim() && (
+            {appliedTracking.trim() && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                Tracking: {filterTracking}
+                Tracking: {appliedTracking}
                 <button
                   type="button"
-                  onClick={() => { setFilterTracking(''); setCurrentPage(1); }}
+                  onClick={handleClearTracking}
                   aria-label="Quitar filtro Tracking"
                   style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                 >

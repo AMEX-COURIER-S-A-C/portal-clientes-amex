@@ -66,14 +66,12 @@ export default function WarehousePage() {
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const hasInitialDataLoaded = useRef(false);
-  const lastSearchedTextRef = useRef({
-    wr: (initialSaved.filterWr || '').trim(),
-    tracking: (initialSaved.filterTracking || '').trim(),
-  });
 
-  // Filtros individuales estilo TIB
+  // Filtros individuales estilo TIB (borrador en input + término aplicado para WR y Tracking)
   const [filterWr, setFilterWr] = useState(initialSaved.filterWr || '');
   const [filterTracking, setFilterTracking] = useState(initialSaved.filterTracking || '');
+  const [appliedWr, setAppliedWr] = useState((initialSaved.filterWr || '').trim());
+  const [appliedTracking, setAppliedTracking] = useState((initialSaved.filterTracking || '').trim());
   const [filterConsignatario, setFilterConsignatario] = useState(initialSaved.filterConsignatario || '');
   const [filterTipo, setFilterTipo] = useState(initialSaved.filterTipo || '');
   const [filterEstado, setFilterEstado] = useState(initialSaved.filterEstado || '');
@@ -115,8 +113,8 @@ export default function WarehousePage() {
     try {
       const payload: SavedWarehouseState = {
         currentPage,
-        filterWr,
-        filterTracking,
+        filterWr: appliedWr,
+        filterTracking: appliedTracking,
         filterConsignatario,
         filterTipo,
         filterEstado,
@@ -134,8 +132,8 @@ export default function WarehousePage() {
     }
   }, [
     currentPage,
-    filterWr,
-    filterTracking,
+    appliedWr,
+    appliedTracking,
     filterConsignatario,
     filterTipo,
     filterEstado,
@@ -193,8 +191,8 @@ export default function WarehousePage() {
   }, [setTotalSystemCount]);
 
   const latestFiltersRef = useRef({
-    wr: filterWr,
-    tracking: filterTracking,
+    wr: appliedWr,
+    tracking: appliedTracking,
     consignatario: filterConsignatario,
     tipo: filterTipo,
     estado: filterEstado,
@@ -207,8 +205,8 @@ export default function WarehousePage() {
 
   useEffect(() => {
     latestFiltersRef.current = {
-      wr: filterWr,
-      tracking: filterTracking,
+      wr: appliedWr,
+      tracking: appliedTracking,
       consignatario: filterConsignatario,
       tipo: filterTipo,
       estado: filterEstado,
@@ -219,8 +217,8 @@ export default function WarehousePage() {
       pesoMax: filterPesoMax,
     };
   }, [
-    filterWr,
-    filterTracking,
+    appliedWr,
+    appliedTracking,
     filterConsignatario,
     filterTipo,
     filterEstado,
@@ -405,31 +403,8 @@ export default function WarehousePage() {
       return;
     }
 
-    const wrTrimmed = filterWr.trim();
-    const trkTrimmed = filterTracking.trim();
-    const prevWr = lastSearchedTextRef.current.wr;
-    const prevTrk = lastSearchedTextRef.current.tracking;
-
-    const textChanged = wrTrimmed !== prevWr || trkTrimmed !== prevTrk;
-
-    if (textChanged) {
-      const hasShortIncompleteText =
-        (wrTrimmed.length > 0 && wrTrimmed.length < 4) ||
-        (trkTrimmed.length > 0 && trkTrimmed.length < 4);
-
-      if (hasShortIncompleteText) {
-        return;
-      }
-
-      const delay = wrTrimmed.length >= 4 || trkTrimmed.length >= 4 ? 800 : 300;
-      const timer = setTimeout(() => {
-        lastSearchedTextRef.current = { wr: wrTrimmed, tracking: trkTrimmed };
-        fetchPaquetes(user.email, currentPage);
-      }, delay);
-
-      return () => clearTimeout(timer);
-    }
-
+    // Los campos de texto (# Warehouse y # Tracking) solo buscan al pulsar Enter o el botón de lupa/BUSCAR.
+    // Los selectores (Consignatario, Tipo, Estado, Fechas, Peso) y la paginación sí recargan automáticamente.
     const dropdownTimer = setTimeout(() => {
       fetchPaquetes(user.email, currentPage);
     }, 200);
@@ -438,8 +413,6 @@ export default function WarehousePage() {
   }, [
     user?.email,
     currentPage,
-    filterWr,
-    filterTracking,
     filterConsignatario,
     filterTipo,
     filterEstado,
@@ -530,8 +503,8 @@ export default function WarehousePage() {
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
-    if (filterWr.trim()) count++;
-    if (filterTracking.trim()) count++;
+    if (appliedWr.trim()) count++;
+    if (appliedTracking.trim()) count++;
     if (filterConsignatario.trim()) count++;
     if (filterTipo.trim()) count++;
     if (filterEstado.trim()) count++;
@@ -539,8 +512,8 @@ export default function WarehousePage() {
     if (filterPesoMin.trim() || filterPesoMax.trim()) count++;
     return count;
   }, [
-    filterWr,
-    filterTracking,
+    appliedWr,
+    appliedTracking,
     filterConsignatario,
     filterTipo,
     filterEstado,
@@ -565,9 +538,35 @@ export default function WarehousePage() {
     fetchPaquetes(user?.email, currentPage);
   };
 
+  const handleClearWr = () => {
+    setFilterWr('');
+    if (!appliedWr) return;
+    setAppliedWr('');
+    latestFiltersRef.current = { ...latestFiltersRef.current, wr: '' };
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    } else {
+      fetchPaquetes(user?.email, 1, { wr: '' });
+    }
+  };
+
+  const handleClearTracking = () => {
+    setFilterTracking('');
+    if (!appliedTracking) return;
+    setAppliedTracking('');
+    latestFiltersRef.current = { ...latestFiltersRef.current, tracking: '' };
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    } else {
+      fetchPaquetes(user?.email, 1, { tracking: '' });
+    }
+  };
+
   const handleClearFilters = () => {
     setFilterWr('');
     setFilterTracking('');
+    setAppliedWr('');
+    setAppliedTracking('');
     setFilterConsignatario('');
     setConsignatarioSearchTerm('');
     setIsConsignatarioFilterOpen(false);
@@ -579,7 +578,18 @@ export default function WarehousePage() {
     setFilterPesoMax('');
     setDatePreset('all');
     setCurrentPage(1);
-    lastSearchedTextRef.current = { wr: '', tracking: '' };
+    latestFiltersRef.current = {
+      ...latestFiltersRef.current,
+      wr: '',
+      tracking: '',
+      consignatario: '',
+      tipo: '',
+      estado: '',
+      fechaDesde: '',
+      fechaHasta: '',
+      pesoMin: '',
+      pesoMax: '',
+    };
     try {
       sessionStorage.removeItem(WAREHOUSE_STORAGE_KEY);
     } catch {
@@ -599,18 +609,29 @@ export default function WarehousePage() {
   };
 
   const handleSearchClick = () => {
-    setCurrentPage(1);
-    lastSearchedTextRef.current = { wr: filterWr.trim(), tracking: filterTracking.trim() };
-    fetchPaquetes(user?.email, 1);
+    const nextWr = filterWr.trim();
+    const nextTracking = filterTracking.trim();
+    setAppliedWr(nextWr);
+    setAppliedTracking(nextTracking);
+    latestFiltersRef.current = {
+      ...latestFiltersRef.current,
+      wr: nextWr,
+      tracking: nextTracking,
+    };
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    } else {
+      fetchPaquetes(user?.email, 1, { wr: nextWr, tracking: nextTracking });
+    }
 
-    const queryTerms = [filterWr, filterTracking, filterConsignatario].filter(Boolean).join(' | ');
+    const queryTerms = [nextWr, nextTracking, filterConsignatario].filter(Boolean).join(' | ');
     if (queryTerms || filterEstado || filterTipo) {
       trackPortalEvent({
         usuario_email: user?.email,
         tipo_evento: 'BUSQUEDA_INVENTARIO',
         detalles: {
-          wr: filterWr.trim() || undefined,
-          tracking: filterTracking.trim() || undefined,
+          wr: nextWr || undefined,
+          tracking: nextTracking || undefined,
           consignatario: filterConsignatario.trim() || undefined,
           estado: filterEstado.trim() || undefined,
           query: queryTerms,
@@ -646,8 +667,12 @@ export default function WarehousePage() {
         setCurrentPage={setCurrentPage}
         filterWr={filterWr}
         setFilterWr={setFilterWr}
+        appliedWr={appliedWr}
         filterTracking={filterTracking}
         setFilterTracking={setFilterTracking}
+        appliedTracking={appliedTracking}
+        handleClearWr={handleClearWr}
+        handleClearTracking={handleClearTracking}
         filterConsignatario={filterConsignatario}
         setFilterConsignatario={setFilterConsignatario}
         filterTipo={filterTipo}
