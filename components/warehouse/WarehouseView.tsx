@@ -18,7 +18,11 @@ import {
 } from 'lucide-react';
 import ExcelExportDropdown from '@/components/ExcelExportDropdown';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
-import { scrollElementToStart } from '@/lib/portal/scroll';
+import {
+  dismissMobileKeyboard,
+  isMobileViewport,
+  scrollElementToStart,
+} from '@/lib/portal/scroll';
 import { WarehouseTableSkeletonRows } from '@/components/ui/PortalSkeletons';
 import TablePaginationBar from '@/components/ui/TablePaginationBar';
 import {
@@ -157,6 +161,7 @@ export default function WarehouseView({
   const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
   const consignatarioInputRef = React.useRef<HTMLInputElement | null>(null);
   const [isEditingConsignatario, setIsEditingConsignatario] = React.useState(false);
+  const [mobileScrollNonce, setMobileScrollNonce] = React.useState(0);
 
   React.useEffect(() => {
     if (!isConsignatarioFilterOpen) {
@@ -164,6 +169,24 @@ export default function WarehouseView({
       setConsignatarioSearchTerm('');
     }
   }, [isConsignatarioFilterOpen, setConsignatarioSearchTerm]);
+
+  React.useEffect(() => {
+    if (mobileScrollNonce === 0) return;
+    if (isSearching || isLoading) return;
+    const timer = window.setTimeout(() => {
+      scrollElementToStart(tableContainerRef.current);
+      setMobileScrollNonce(0);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [mobileScrollNonce, isSearching, isLoading]);
+
+  const triggerSearchFromUi = () => {
+    if (isMobileViewport()) {
+      dismissMobileKeyboard();
+      setMobileScrollNonce((n) => n + 1);
+    }
+    handleSearchClick();
+  };
 
   const displayedConsignatarioValue = isEditingConsignatario
     ? consignatarioSearchTerm
@@ -247,9 +270,10 @@ export default function WarehouseView({
           >
             <input
               type="text"
+              enterKeyHint="search"
               value={filterWr}
               onChange={(e) => setFilterWr(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSearchClick(); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') triggerSearchFromUi(); }}
               placeholder="# Warehouse"
               style={{
                 flex: 1,
@@ -291,7 +315,7 @@ export default function WarehouseView({
             )}
             <button
               type="button"
-              onClick={handleSearchClick}
+              onClick={triggerSearchFromUi}
               title="Buscar por # Warehouse"
               aria-label="Buscar por # Warehouse"
               style={{
@@ -340,9 +364,10 @@ export default function WarehouseView({
           >
             <input
               type="text"
+              enterKeyHint="search"
               value={filterTracking}
               onChange={(e) => setFilterTracking(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSearchClick(); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') triggerSearchFromUi(); }}
               placeholder="# Tracking"
               style={{
                 flex: 1,
@@ -384,7 +409,7 @@ export default function WarehouseView({
             )}
             <button
               type="button"
-              onClick={handleSearchClick}
+              onClick={triggerSearchFromUi}
               title="Buscar por # Tracking"
               aria-label="Buscar por # Tracking"
               style={{
@@ -805,7 +830,7 @@ export default function WarehouseView({
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={handleSearchClick}
+            onClick={triggerSearchFromUi}
             disabled={isSearching}
             className="w-auto"
             style={{

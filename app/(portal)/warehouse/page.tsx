@@ -619,6 +619,7 @@ export default function WarehousePage() {
       tracking: nextTracking,
     };
     if (currentPage !== 1) {
+      setIsSearching(true);
       setCurrentPage(1);
     } else {
       fetchPaquetes(user?.email, 1, { wr: nextWr, tracking: nextTracking });
