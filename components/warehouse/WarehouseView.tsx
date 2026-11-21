@@ -1041,7 +1041,7 @@ export default function WarehouseView({
             </span>
             {filterWr.trim() && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                WR: {filterWr}
+                {/^WR/i.test(filterWr.trim()) ? `#${filterWr.trim().toUpperCase()}` : `WR: ${filterWr.trim()}`}
                 <button
                   type="button"
                   onClick={() => { setFilterWr(''); setCurrentPage(1); }}

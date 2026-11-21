@@ -24,6 +24,12 @@ export default function PhotoLightboxModal({
   if (!selectedPhoto) return null;
 
   const photos = parseTibImageUrls(selectedPhoto.url);
+  const rawWr = String(selectedPhoto.wr || '').trim();
+  const formattedPhotoWr = rawWr
+    ? /^WR/i.test(rawWr)
+      ? `#${rawWr.toUpperCase()}`
+      : `#WR${rawWr.toUpperCase()}`
+    : '#WR';
 
   return (
     <div
@@ -41,7 +47,7 @@ export default function PhotoLightboxModal({
             </div>
             <div style={{ minWidth: 0 }}>
               <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#111827', margin: 0 }}>
-                Foto de Recepción Miami — WR {selectedPhoto.wr}
+                Foto de Recepción Miami — {formattedPhotoWr}
               </h3>
               <span style={{ fontSize: '11px', color: '#6b7280' }}>
                 Evidencia fotográfica registrada en bodega Miami

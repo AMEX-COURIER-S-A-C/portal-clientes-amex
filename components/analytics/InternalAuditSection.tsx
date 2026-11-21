@@ -99,7 +99,10 @@ function formatLimaDateTime(iso: string | null): string {
 function summarizeEventDetails(tipo: string, detalles: Record<string, any>): string {
   if (!detalles || typeof detalles !== 'object') return '—';
   const parts: string[] = [];
-  if (detalles.wr) parts.push(`WR: ${detalles.wr}`);
+  if (detalles.wr) {
+    const cleanWr = String(detalles.wr).trim();
+    parts.push(/^WR/i.test(cleanWr) ? `#${cleanWr.toUpperCase()}` : `WR: ${cleanWr}`);
+  }
   if (detalles.tracking) parts.push(`Tracking: ${detalles.tracking}`);
   if (detalles.consignatario) parts.push(`Consignatario: ${detalles.consignatario}`);
   if (detalles.termino) parts.push(`Término: "${detalles.termino}"`);
