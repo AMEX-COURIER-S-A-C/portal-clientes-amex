@@ -147,6 +147,20 @@ export default function WarehouseView({
   onShowErrorToast,
 }: WarehouseViewProps) {
   const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const consignatarioInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [isEditingConsignatario, setIsEditingConsignatario] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isConsignatarioFilterOpen) {
+      setIsEditingConsignatario(false);
+      setConsignatarioSearchTerm('');
+    }
+  }, [isConsignatarioFilterOpen, setConsignatarioSearchTerm]);
+
+  const displayedConsignatarioValue = isEditingConsignatario
+    ? consignatarioSearchTerm
+    : filterConsignatario;
+  const hasSelectedConsignatarioStyle = Boolean(filterConsignatario) && !isEditingConsignatario;
 
   const goToPage = (nextPage: number, shouldScroll = false) => {
     if (nextPage === currentPage) return;
@@ -266,88 +280,109 @@ export default function WarehouseView({
             />
           </div>
 
-          {/* Selector Desplegable Inteligente de Consignatario */}
+          {/* Buscador Integrado en Campo — Catálogo de Consignatarios */}
           <div ref={consignatarioDropdownRef} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => setIsConsignatarioFilterOpen((prev) => !prev)}
+            <Users
+              style={{
+                position: 'absolute',
+                left: '12px',
+                width: '16px',
+                height: '16px',
+                color: hasSelectedConsignatarioStyle || isConsignatarioFilterOpen ? '#2563eb' : '#9ca3af',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+            <input
+              ref={consignatarioInputRef}
+              type="text"
+              role="combobox"
+              aria-expanded={isConsignatarioFilterOpen}
+              aria-autocomplete="list"
+              aria-label="Buscar consignatario"
+              autoComplete="off"
+              value={displayedConsignatarioValue}
+              onFocus={(e) => {
+                setIsConsignatarioFilterOpen(true);
+                if (filterConsignatario && !isEditingConsignatario) {
+                  const el = e.currentTarget;
+                  requestAnimationFrame(() => el.select());
+                }
+              }}
+              onClick={(e) => {
+                if (!isConsignatarioFilterOpen) {
+                  setIsConsignatarioFilterOpen(true);
+                }
+                if (filterConsignatario && !isEditingConsignatario) {
+                  const el = e.currentTarget;
+                  requestAnimationFrame(() => el.select());
+                }
+              }}
+              onChange={(e) => {
+                setIsEditingConsignatario(true);
+                setConsignatarioSearchTerm(e.target.value);
+                if (!isConsignatarioFilterOpen) {
+                  setIsConsignatarioFilterOpen(true);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                } else if (e.key === 'Escape') {
+                  setIsConsignatarioFilterOpen(false);
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder="Buscar consignatario..."
+              title={filterConsignatario || 'Buscar consignatario en el catálogo'}
               style={{
                 width: '100%',
                 height: '42px',
-                paddingLeft: '36px',
-                paddingRight: filterConsignatario ? '58px' : '34px',
+                paddingLeft: '38px',
+                paddingRight: displayedConsignatarioValue ? '60px' : '36px',
                 borderRadius: '6px',
                 border: isConsignatarioFilterOpen
                   ? '1px solid #2563eb'
-                  : filterConsignatario
+                  : hasSelectedConsignatarioStyle
                   ? '1px solid #3b82f6'
                   : '1px solid #d1d5db',
-                fontSize: '12.5px',
-                fontWeight: filterConsignatario ? 700 : 500,
-                color: filterConsignatario ? '#1e3a8a' : '#6b7280',
-                backgroundColor: filterConsignatario ? '#eff6ff' : '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                cursor: 'pointer',
-                textAlign: 'left',
+                fontSize: '13px',
+                fontWeight: hasSelectedConsignatarioStyle ? 700 : 400,
+                color: hasSelectedConsignatarioStyle ? '#1e3a8a' : '#111827',
+                backgroundColor: hasSelectedConsignatarioStyle && !isConsignatarioFilterOpen ? '#eff6ff' : '#ffffff',
                 outline: 'none',
-                transition: 'all 0.15s ease',
+                transition: 'border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease',
                 boxShadow: isConsignatarioFilterOpen ? '0 0 0 3px rgba(37, 99, 235, 0.12)' : 'none',
+                textOverflow: 'ellipsis',
               }}
-              title={filterConsignatario || 'Seleccionar consignatario de la lista'}
-            >
-              <Users
-                style={{
-                  position: 'absolute',
-                  left: '11px',
-                  width: '16px',
-                  height: '16px',
-                  color: filterConsignatario ? '#2563eb' : '#9ca3af',
-                }}
-              />
-              <span
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  display: 'block',
-                  width: '100%',
-                }}
-              >
-                {filterConsignatario || 'CONSIGNATARIO (SELECCIONAR)'}
-              </span>
-              <ChevronDown
-                style={{
-                  position: 'absolute',
-                  right: '11px',
-                  width: '16px',
-                  height: '16px',
-                  color: filterConsignatario ? '#2563eb' : '#6b7280',
-                  transform: isConsignatarioFilterOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.15s ease',
-                }}
-              />
-            </button>
+            />
 
-            {filterConsignatario && (
+            {displayedConsignatarioValue && (
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setFilterConsignatario('');
-                  setCurrentPage(1);
+                  if (isEditingConsignatario) {
+                    setConsignatarioSearchTerm('');
+                    consignatarioInputRef.current?.focus();
+                  } else {
+                    setFilterConsignatario('');
+                    setCurrentPage(1);
+                    setConsignatarioSearchTerm('');
+                  }
                 }}
-                title="Quitar filtro de consignatario"
+                title={isEditingConsignatario ? 'Limpiar texto de búsqueda' : 'Quitar filtro de consignatario'}
+                aria-label={isEditingConsignatario ? 'Limpiar texto de búsqueda' : 'Quitar filtro de consignatario'}
                 style={{
                   position: 'absolute',
-                  right: '30px',
+                  right: '32px',
                   width: '20px',
                   height: '20px',
                   borderRadius: '50%',
                   border: 'none',
-                  backgroundColor: '#dbeafe',
-                  color: '#1d4ed8',
+                  backgroundColor: hasSelectedConsignatarioStyle ? '#dbeafe' : '#f1f5f9',
+                  color: hasSelectedConsignatarioStyle ? '#1d4ed8' : '#64748b',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -358,6 +393,45 @@ export default function WarehouseView({
                 <X style={{ width: '12px', height: '12px' }} />
               </button>
             )}
+
+            <button
+              type="button"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (isConsignatarioFilterOpen) {
+                  setIsConsignatarioFilterOpen(false);
+                  consignatarioInputRef.current?.blur();
+                } else {
+                  setIsConsignatarioFilterOpen(true);
+                  consignatarioInputRef.current?.focus();
+                }
+              }}
+              aria-label={isConsignatarioFilterOpen ? 'Cerrar lista de consignatarios' : 'Abrir lista de consignatarios'}
+              style={{
+                position: 'absolute',
+                right: '6px',
+                width: '24px',
+                height: '28px',
+                border: 'none',
+                background: 'transparent',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                padding: 0,
+                color: hasSelectedConsignatarioStyle || isConsignatarioFilterOpen ? '#2563eb' : '#6b7280',
+              }}
+            >
+              <ChevronDown
+                style={{
+                  width: '16px',
+                  height: '16px',
+                  transform: isConsignatarioFilterOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            </button>
 
             {isConsignatarioFilterOpen && (
               <div
@@ -378,102 +452,53 @@ export default function WarehouseView({
               >
                 <div
                   style={{
-                    padding: '10px 12px',
+                    padding: '9px 12px',
                     backgroundColor: '#f8fafc',
                     borderBottom: '1px solid #e2e8f0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
                   }}
                 >
-                  <div
+                  <span
                     style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      marginBottom: '6px',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      color: '#334155',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.4px',
                     }}
                   >
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        color: '#334155',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.4px',
-                      }}
-                    >
-                      {isSuperadmin || hasGlobalWarehouseAccess
-                        ? 'Catálogo de Consignatarios'
-                        : 'Mis Consignatarios Asignados'}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 700,
-                        color: '#1d4ed8',
-                        backgroundColor: '#dbeafe',
-                        padding: '2px 7px',
-                        borderRadius: '999px',
-                      }}
-                    >
-                      {consignatarioOptionsTotal.toLocaleString()} disp.
-                    </span>
-                  </div>
-
-                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <Search
-                      style={{
-                        position: 'absolute',
-                        left: '10px',
-                        width: '14px',
-                        height: '14px',
-                        color: '#64748b',
-                      }}
-                    />
-                    <input
-                      type="text"
-                      autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
-                      value={consignatarioSearchTerm}
-                      onChange={(e) => setConsignatarioSearchTerm(e.target.value)}
-                      placeholder="Filtrar nombre en esta lista..."
-                      style={{
-                        width: '100%',
-                        height: '34px',
-                        paddingLeft: '30px',
-                        paddingRight: consignatarioSearchTerm ? '28px' : '10px',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '12px',
-                        color: '#0f172a',
-                        backgroundColor: '#ffffff',
-                        outline: 'none',
-                      }}
-                    />
-                    {consignatarioSearchTerm && (
-                      <button
-                        type="button"
-                        onClick={() => setConsignatarioSearchTerm('')}
-                        style={{
-                          position: 'absolute',
-                          right: '8px',
-                          background: 'none',
-                          border: 'none',
-                          color: '#64748b',
-                          cursor: 'pointer',
-                          padding: 0,
-                          display: 'inline-flex',
-                        }}
-                      >
-                        <X style={{ width: '13px', height: '13px' }} />
-                      </button>
-                    )}
-                  </div>
+                    {isSuperadmin || hasGlobalWarehouseAccess
+                      ? 'Catálogo de Consignatarios'
+                      : 'Mis Consignatarios Asignados'}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      color: '#1d4ed8',
+                      backgroundColor: '#dbeafe',
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {consignatarioOptionsTotal.toLocaleString()} disp.
+                  </span>
                 </div>
 
                 <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
                   <div
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setFilterConsignatario('');
                       setCurrentPage(1);
+                      setIsEditingConsignatario(false);
+                      setConsignatarioSearchTerm('');
                       setIsConsignatarioFilterOpen(false);
+                      consignatarioInputRef.current?.blur();
                     }}
                     style={{
                       padding: '9px 12px',
@@ -508,10 +533,14 @@ export default function WarehouseView({
                       return (
                         <div
                           key={item.id || item.nombre}
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             setFilterConsignatario(item.nombre);
                             setCurrentPage(1);
+                            setIsEditingConsignatario(false);
+                            setConsignatarioSearchTerm('');
                             setIsConsignatarioFilterOpen(false);
+                            consignatarioInputRef.current?.blur();
                           }}
                           style={{
                             padding: '9px 12px',

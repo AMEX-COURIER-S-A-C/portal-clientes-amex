@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Package,
-  Search,
   Plus,
   Trash2,
   RefreshCw,
@@ -90,11 +89,13 @@ export default function ConfigurarClientePage() {
   const [isSearchingTib, setIsSearchingTib] = useState(false);
   const [isTibDropdownOpen, setIsTibDropdownOpen] = useState(false);
   const tibSearchRef = useRef<HTMLDivElement>(null);
+  const tibInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (tibSearchRef.current && !tibSearchRef.current.contains(event.target as Node)) {
         setIsTibDropdownOpen(false);
+        setTibQuery('');
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -424,66 +425,135 @@ export default function ConfigurarClientePage() {
                 Seleccionar del Catálogo Oficial TIB{tibTotal > 0 ? ` (${tibTotal.toLocaleString()} consignatarios)` : ''} para añadir:
               </label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {/* Botón Desplegable estilo Catálogo de Consignatarios */}
-                <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 0 }}>
-                  <button
-                    type="button"
-                    onClick={() => setIsTibDropdownOpen((prev) => !prev)}
+                {/* Buscador Integrado en Campo — Catálogo de Consignatarios */}
+                <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 0, display: 'flex', alignItems: 'center' }}>
+                  <Users
+                    style={{
+                      position: 'absolute',
+                      left: '12px',
+                      width: '16px',
+                      height: '16px',
+                      color: isTibDropdownOpen ? '#2563eb' : '#0284c7',
+                      pointerEvents: 'none',
+                      zIndex: 1,
+                    }}
+                  />
+                  <input
+                    ref={tibInputRef}
+                    type="text"
+                    role="combobox"
+                    aria-expanded={isTibDropdownOpen}
+                    aria-autocomplete="list"
+                    aria-label="Buscar consignatario para añadir"
+                    autoComplete="off"
+                    value={tibQuery}
+                    onFocus={() => setIsTibDropdownOpen(true)}
+                    onClick={() => {
+                      if (!isTibDropdownOpen) setIsTibDropdownOpen(true);
+                    }}
+                    onChange={(e) => {
+                      setTibQuery(e.target.value);
+                      if (!isTibDropdownOpen) setIsTibDropdownOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                      } else if (e.key === 'Escape') {
+                        setIsTibDropdownOpen(false);
+                        setTibQuery('');
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder="Buscar consignatario para añadir..."
                     style={{
                       width: '100%',
                       height: '42px',
-                      paddingLeft: '36px',
-                      paddingRight: '34px',
+                      paddingLeft: '38px',
+                      paddingRight: tibQuery ? '60px' : '36px',
                       borderRadius: '6px',
                       border: isTibDropdownOpen ? '1.5px solid #2563eb' : '1px solid #7dd3fc',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      color: isTibDropdownOpen ? '#1e3a8a' : '#334155',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      color: '#0f172a',
                       backgroundColor: '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      cursor: 'pointer',
-                      textAlign: 'left',
                       outline: 'none',
-                      transition: 'all 0.15s ease',
+                      transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
                       boxShadow: isTibDropdownOpen ? '0 0 0 3px rgba(37, 99, 235, 0.14)' : 'none',
                     }}
-                  >
-                    <Users
+                  />
+
+                  {tibQuery && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTibQuery('');
+                        tibInputRef.current?.focus();
+                      }}
+                      title="Limpiar texto de búsqueda"
+                      aria-label="Limpiar texto de búsqueda"
                       style={{
                         position: 'absolute',
-                        left: '11px',
-                        width: '16px',
-                        height: '16px',
-                        color: isTibDropdownOpen ? '#2563eb' : '#0284c7',
-                      }}
-                    />
-                    <span
-                      style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        display: 'block',
-                        width: '100%',
+                        right: '32px',
+                        width: '20px',
+                        height: '20px',
+                        borderRadius: '50%',
+                        border: 'none',
+                        backgroundColor: '#f1f5f9',
+                        color: '#64748b',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        padding: 0,
                       }}
                     >
-                      CONSIGNATARIO (SELECCIONAR PARA AÑADIR)
-                    </span>
+                      <X style={{ width: '12px', height: '12px' }} />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (isTibDropdownOpen) {
+                        setIsTibDropdownOpen(false);
+                        setTibQuery('');
+                        tibInputRef.current?.blur();
+                      } else {
+                        setIsTibDropdownOpen(true);
+                        tibInputRef.current?.focus();
+                      }
+                    }}
+                    aria-label={isTibDropdownOpen ? 'Cerrar lista de consignatarios' : 'Abrir lista de consignatarios'}
+                    style={{
+                      position: 'absolute',
+                      right: '6px',
+                      width: '24px',
+                      height: '28px',
+                      border: 'none',
+                      background: 'transparent',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      padding: 0,
+                      color: isTibDropdownOpen ? '#2563eb' : '#64748b',
+                    }}
+                  >
                     <ChevronDown
                       style={{
-                        position: 'absolute',
-                        right: '11px',
                         width: '16px',
                         height: '16px',
-                        color: isTibDropdownOpen ? '#2563eb' : '#64748b',
                         transform: isTibDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                         transition: 'transform 0.15s ease',
                       }}
                     />
                   </button>
 
-                  {/* Panel Flotante Desplegable con Buscador Interno */}
+                  {/* Panel Flotante Desplegable (sin buscador interno duplicado) */}
                   {isTibDropdownOpen && (
                     <div
                       style={{
@@ -499,102 +569,42 @@ export default function ConfigurarClientePage() {
                         overflow: 'hidden',
                       }}
                     >
-                      {/* Cabecera y buscador interno del desplegable */}
+                      {/* Cabecera compacta del catálogo */}
                       <div
                         style={{
-                          padding: '10px 12px',
+                          padding: '9px 12px',
                           backgroundColor: '#f8fafc',
                           borderBottom: '1px solid #e2e8f0',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
                         }}
                       >
-                        <div
+                        <span
                           style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            marginBottom: '6px',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            color: '#334155',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.4px',
                           }}
                         >
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 800,
-                              color: '#334155',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.4px',
-                            }}
-                          >
-                            Catálogo de Consignatarios
-                          </span>
-                          <span
-                            style={{
-                              fontSize: '10.5px',
-                              fontWeight: 700,
-                              color: '#1d4ed8',
-                              backgroundColor: '#dbeafe',
-                              padding: '2px 7px',
-                              borderRadius: '999px',
-                            }}
-                          >
-                            {tibTotal.toLocaleString()} disp.
-                          </span>
-                        </div>
-
-                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                          <Search
-                            style={{
-                              position: 'absolute',
-                              left: '10px',
-                              width: '14px',
-                              height: '14px',
-                              color: '#64748b',
-                            }}
-                          />
-                          <input
-                            type="text"
-                            autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
-                            value={tibQuery}
-                            onChange={(e) => setTibQuery(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                              } else if (e.key === 'Escape') {
-                                setIsTibDropdownOpen(false);
-                              }
-                            }}
-                            placeholder="Filtrar nombre en esta lista..."
-                            style={{
-                              width: '100%',
-                              height: '34px',
-                              paddingLeft: '30px',
-                              paddingRight: tibQuery ? '28px' : '10px',
-                              borderRadius: '6px',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '12px',
-                              color: '#0f172a',
-                              backgroundColor: '#ffffff',
-                              outline: 'none',
-                            }}
-                          />
-                          {tibQuery && (
-                            <button
-                              type="button"
-                              onClick={() => setTibQuery('')}
-                              style={{
-                                position: 'absolute',
-                                right: '8px',
-                                background: 'none',
-                                border: 'none',
-                                color: '#64748b',
-                                cursor: 'pointer',
-                                padding: 0,
-                                display: 'inline-flex',
-                              }}
-                            >
-                              <X style={{ width: '13px', height: '13px' }} />
-                            </button>
-                          )}
-                        </div>
+                          Catálogo de Consignatarios
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 700,
+                            color: '#1d4ed8',
+                            backgroundColor: '#dbeafe',
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {tibTotal.toLocaleString()} disp.
+                        </span>
                       </div>
 
                       {/* Lista de consignatarios para añadir con 1 clic */}
@@ -630,7 +640,11 @@ export default function ConfigurarClientePage() {
                             return (
                               <div
                                 key={t.id || idx}
-                                onClick={() => handleAddKeywordExact(t.nombre)}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  handleAddKeywordExact(t.nombre);
+                                  tibInputRef.current?.blur();
+                                }}
                                 style={{
                                   padding: '10px 12px',
                                   borderBottom: '1px solid #f1f5f9',
