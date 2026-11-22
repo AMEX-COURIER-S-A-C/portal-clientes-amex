@@ -378,17 +378,21 @@ export default function ConfiguracionPage() {
       }
 
       setClientsList((prev) => prev.map((c) => (c.id === clientId ? { ...c, activo: targetActive } : c)));
+      const msg = data.message || `Cuenta ${targetActive ? 'activada' : 'desactivada'} exitosamente.`;
       setResendNotice({
         type: 'success',
-        message: data.message || `Cuenta ${targetActive ? 'activada' : 'desactivada'} exitosamente.`,
+        message: msg,
       });
+      showToast('success', msg);
       setTimeout(() => setResendNotice(null), 6000);
       setClientToDeactivate(null);
     } catch (err: any) {
+      const msg = err.message || 'Error al cambiar estado de la cuenta';
       setResendNotice({
         type: 'error',
-        message: err.message || 'Error al cambiar estado de la cuenta',
+        message: msg,
       });
+      showToast('error', msg);
       setTimeout(() => setResendNotice(null), 6000);
     } finally {
       setIsTogglingActiveId(null);

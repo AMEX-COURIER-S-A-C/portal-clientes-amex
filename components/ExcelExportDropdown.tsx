@@ -1,6 +1,7 @@
 'use client';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
 import { authFetch } from '@/lib/portal/authFetch';
+import type { PackageSortBy } from '@/lib/portal/packageQueryOptions';
 
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -27,6 +28,7 @@ export interface ExcelExportDropdownProps {
     fechaHasta?: string;
     pesoMin?: string;
     pesoMax?: string;
+    sortBy?: PackageSortBy;
   };
   totalFilteredCount: number;
   totalSystemCount: number;

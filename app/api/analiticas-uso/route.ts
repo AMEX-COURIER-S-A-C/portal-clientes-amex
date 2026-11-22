@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperadminSession } from '@/lib/supabase/auth-guard';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { extractInternalUsername, isInternalStaffEmail } from '@/lib/portal/roles';
-import { cleanExactString } from '@/lib/portal/keywords';
-import { matchesConsigneeRule, normalizeMatchingRules } from '@/lib/portal/matching';
+import { estimateClientPackagesFromCatalog } from '@/lib/portal/matching';
+import { fetchCatalogPackageEntries } from '@/lib/portal/catalogPackages';
 import { summarizeHistoricalClientLogins } from '@/lib/analytics/loginStats';
 
 export const dynamic = 'force-dynamic';
@@ -137,24 +137,7 @@ export async function GET(req: NextRequest) {
       return allUsers;
     };
 
-    // 3. Obtener catálogo completo de consignatarios (paginado)
-    const fetchFullCatalog = async () => {
-      const all: any[] = [];
-      let from = 0;
-      const step = 1000;
-      while (true) {
-        const { data } = await portalAdmin
-          .from('amex_portal_clientes')
-          .select('nombre, total_paquetes')
-          .range(from, from + step - 1);
-        if (!data || data.length === 0) break;
-        all.push(...data);
-        if (data.length < step) break;
-        from += step;
-      }
-      return all;
-    };
-
+    // 3. Obtener catálogo completo de consignatarios (paginado y normalizado)
     const fetchAllHistoricalLogins = async () => {
       const all: Array<{ usuario_email: string; creado_en: string }> = [];
       let from = 0;
@@ -175,10 +158,10 @@ export async function GET(req: NextRequest) {
       return all;
     };
 
-    const [clientsData, authUsers, catalogData, systemCountRes, internalStaffRes, historicalLoginRows] = await Promise.all([
+    const [clientsData, authUsers, catalogEntries, systemCountRes, internalStaffRes, historicalLoginRows] = await Promise.all([
       fetchAllClients(),
       fetchAllAuthUsers(),
-      fetchFullCatalog(),
+      fetchCatalogPackageEntries(portalAdmin),
       portalAdmin
         .from('paquetes_portal')
         .select('id', { count: 'exact', head: true }),
@@ -208,39 +191,17 @@ export async function GET(req: NextRequest) {
 
     const totalPaquetesSistema = systemCountRes.count ?? 61261;
 
-    // Pre-indexar catálogo de consignatarios y pre-resolver keywords únicas una sola vez
-    // en lugar de ejecutar un triple bucle O(clientes * keywords * consignatarios).
-    const catalogEntries: Array<{ name: string; total: number }> = [];
-    const catalogMap = new Map<string, number>();
-    for (const c of catalogData || []) {
-      const name = cleanExactString(c.nombre);
-      const total = Number(c.total_paquetes || 0);
-      if (name) {
-        catalogEntries.push({ name, total });
-        catalogMap.set(name, total);
-      }
-    }
-
     const clientPackagesEstimatedMap = new Map<string, number>();
 
     for (const c of clients) {
       const email = c.email.toLowerCase();
-      const { exactConsignees, groupKeywords } = normalizeMatchingRules({
-        exactConsignees: c.alias_palabras_clave,
-        groupKeywords: c.palabras_clave_grupo,
-      });
-
-      if (exactConsignees.length === 0 && groupKeywords.length === 0) {
-        clientPackagesEstimatedMap.set(email, 0);
-        continue;
-      }
-
-      let estimated = 0;
-      for (const entry of catalogEntries) {
-        if (matchesConsigneeRule(entry.name, exactConsignees, groupKeywords)) {
-          estimated += entry.total;
-        }
-      }
+      const estimated = estimateClientPackagesFromCatalog(
+        {
+          exactConsignees: c.alias_palabras_clave,
+          groupKeywords: c.palabras_clave_grupo,
+        },
+        catalogEntries
+      );
       clientPackagesEstimatedMap.set(email, estimated);
     }
 

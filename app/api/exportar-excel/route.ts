@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthSession } from '@/lib/supabase/auth-guard';
 import { getClientKeywords, applyClientScopeFilter } from '@/lib/portal/clientFilter';
-import { applyPackageQueryFilters } from '@/lib/portal/packageFilters';
+import { applyPackageQueryFilters, applyPackageSortOrder } from '@/lib/portal/packageFilters';
 import { formatLimaDateTimeString } from '@/lib/portal/limaTime';
 import writeXlsxFile from 'write-excel-file/node';
 
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
         }
       }
 
-      return q.order('creado_en', { ascending: false });
+      return applyPackageSortOrder(q, scope === 'filtered' ? filters?.sortBy : undefined);
     };
 
     // Paginación por lotes para extraer hasta 25,000 registros

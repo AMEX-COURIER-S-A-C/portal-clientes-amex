@@ -14,10 +14,18 @@ import {
   AlertCircle,
   ArrowRightLeft,
   SlidersHorizontal,
-  Calendar,
 } from 'lucide-react';
 import ExcelExportDropdown from '@/components/ExcelExportDropdown';
+import WarehouseAdvancedFiltersPanel from '@/components/warehouse/WarehouseAdvancedFiltersPanel';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
+import { resolveConsignatarioEnterMatch } from '@/lib/portal/keywords';
+import { formatLimaDateRangeSummary } from '@/lib/portal/limaTime';
+import {
+  DEFAULT_PACKAGE_SORT,
+  formatWeightRangeSummary,
+  getPackageSortOption,
+  type PackageSortBy,
+} from '@/lib/portal/packageQueryOptions';
 import {
   dismissMobileKeyboard,
   isMobileViewport,
@@ -59,6 +67,7 @@ export interface WarehouseViewProps {
   handleClearTracking: () => void;
   filterConsignatario: string;
   setFilterConsignatario: React.Dispatch<React.SetStateAction<string>>;
+  onSelectConsignatario: (nombre: string) => void;
   filterTipo: string;
   setFilterTipo: React.Dispatch<React.SetStateAction<string>>;
   filterEstado: string;
@@ -83,6 +92,8 @@ export interface WarehouseViewProps {
   setFilterPesoMin: React.Dispatch<React.SetStateAction<string>>;
   filterPesoMax: string;
   setFilterPesoMax: React.Dispatch<React.SetStateAction<string>>;
+  filterSortBy: PackageSortBy;
+  setFilterSortBy: React.Dispatch<React.SetStateAction<PackageSortBy>>;
   datePreset: string;
   setDatePreset: React.Dispatch<React.SetStateAction<string>>;
   activeFiltersCount: number;
@@ -122,6 +133,7 @@ export default function WarehouseView({
   handleClearTracking,
   filterConsignatario,
   setFilterConsignatario,
+  onSelectConsignatario,
   filterTipo,
   setFilterTipo,
   filterEstado,
@@ -146,6 +158,8 @@ export default function WarehouseView({
   setFilterPesoMin,
   filterPesoMax,
   setFilterPesoMax,
+  filterSortBy,
+  setFilterSortBy,
   datePreset,
   setDatePreset,
   activeFiltersCount,
@@ -186,6 +200,21 @@ export default function WarehouseView({
       setMobileScrollNonce((n) => n + 1);
     }
     handleSearchClick();
+  };
+
+  const selectConsignatarioFromUi = (nombre: string) => {
+    const cleanName = nombre.trim();
+    setIsEditingConsignatario(false);
+    setConsignatarioSearchTerm('');
+    setIsConsignatarioFilterOpen(false);
+    consignatarioInputRef.current?.blur();
+    if (isMobileViewport()) {
+      dismissMobileKeyboard();
+      if (cleanName) {
+        setMobileScrollNonce((n) => n + 1);
+      }
+    }
+    onSelectConsignatario(cleanName);
   };
 
   const displayedConsignatarioValue = isEditingConsignatario
@@ -459,6 +488,7 @@ export default function WarehouseView({
             <input
               ref={consignatarioInputRef}
               type="text"
+              enterKeyHint="search"
               role="combobox"
               aria-expanded={isConsignatarioFilterOpen}
               aria-autocomplete="list"
@@ -491,6 +521,20 @@ export default function WarehouseView({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
+                  if (!isLoadingConsignatarioOptions) {
+                    const matchedName = resolveConsignatarioEnterMatch(
+                      consignatarioSearchTerm,
+                      consignatarioOptions
+                    );
+                    if (matchedName) {
+                      selectConsignatarioFromUi(matchedName);
+                      return;
+                    }
+                  }
+                  if (isMobileViewport()) {
+                    dismissMobileKeyboard();
+                    e.currentTarget.blur();
+                  }
                 } else if (e.key === 'Escape') {
                   setIsConsignatarioFilterOpen(false);
                   e.currentTarget.blur();
@@ -655,14 +699,7 @@ export default function WarehouseView({
                 <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
                   <div
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      setFilterConsignatario('');
-                      setCurrentPage(1);
-                      setIsEditingConsignatario(false);
-                      setConsignatarioSearchTerm('');
-                      setIsConsignatarioFilterOpen(false);
-                      consignatarioInputRef.current?.blur();
-                    }}
+                    onClick={() => selectConsignatarioFromUi('')}
                     style={{
                       padding: '9px 12px',
                       borderBottom: '1px solid #f1f5f9',
@@ -697,14 +734,7 @@ export default function WarehouseView({
                         <div
                           key={item.id || item.nombre}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setFilterConsignatario(item.nombre);
-                            setCurrentPage(1);
-                            setIsEditingConsignatario(false);
-                            setConsignatarioSearchTerm('');
-                            setIsConsignatarioFilterOpen(false);
-                            consignatarioInputRef.current?.blur();
-                          }}
+                          onClick={() => selectConsignatarioFromUi(item.nombre)}
                           style={{
                             padding: '9px 12px',
                             borderBottom: '1px solid #f8fafc',
@@ -878,6 +908,7 @@ export default function WarehouseView({
                   fechaHasta: filterFechaHasta,
                   pesoMin: filterPesoMin,
                   pesoMax: filterPesoMax,
+                  sortBy: filterSortBy,
                 }}
                 totalFilteredCount={totalFilteredCount}
                 totalSystemCount={totalSystemCount}
@@ -967,233 +998,25 @@ export default function WarehouseView({
 
         {/* Panel Desplegable de Filtros Profesionales y Rangos */}
         {showAdvancedFilters && (
-          <div
-            style={{
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '8px',
-              padding: '16px',
-              marginTop: '6px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '14px',
-              boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.03)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Calendar style={{ width: '16px', height: '16px', color: '#ff5722' }} />
-                <span style={{ fontSize: '13px', fontWeight: 800, color: '#111827', letterSpacing: '0.3px', textTransform: 'uppercase' }}>
-                  Filtro Avanzado por Fechas y Rangos
-                </span>
-              </div>
-              {advancedFiltersCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    applyDatePreset('all');
-                    setFilterPesoMin('');
-                    setFilterPesoMax('');
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#dc2626',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    padding: '2px 6px',
-                  }}
-                >
-                  Limpiar fechas y peso
-                </button>
-              )}
-            </div>
-
-            <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Períodos Rápidos:
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {[
-                  { id: 'all', label: 'Todo el historial' },
-                  { id: 'today', label: 'Hoy' },
-                  { id: 'yesterday', label: 'Ayer' },
-                  { id: '7days', label: 'Últimos 7 días' },
-                  { id: '30days', label: 'Últimos 30 días' },
-                  { id: 'thisMonth', label: 'Este mes' },
-                  { id: 'lastMonth', label: 'Mes anterior' },
-                ].map((p) => {
-                  const isActive = datePreset === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        applyDatePreset(p.id);
-                        setCurrentPage(1);
-                      }}
-                      style={{
-                        backgroundColor: isActive ? '#1e2229' : '#ffffff',
-                        color: isActive ? '#ffffff' : '#374151',
-                        border: isActive ? '1px solid #1e2229' : '1px solid #cbd5e1',
-                        borderRadius: '6px',
-                        padding: '5px 12px',
-                        fontSize: '12px',
-                        fontWeight: isActive ? 700 : 500,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-              <div style={{ minWidth: 0 }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                  CRITERIO DE FECHA
-                </label>
-                <select
-                  value={filterFechaTipo}
-                  onChange={(e) => {
-                    setFilterFechaTipo(e.target.value as 'creado_en' | 'actualizado_en');
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '40px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '12.5px',
-                    color: '#111827',
-                    backgroundColor: '#ffffff',
-                    outline: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="creado_en">Fecha Registro (Miami)</option>
-                  <option value="actualizado_en">Fecha Modificado</option>
-                </select>
-              </div>
-
-              <div style={{ minWidth: 0 }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                  FECHA DESDE
-                </label>
-                <input
-                  type="date"
-                  value={filterFechaDesde}
-                  onChange={(e) => {
-                    setDatePreset('custom');
-                    setFilterFechaDesde(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    minWidth: 0,
-                    height: '40px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '12.5px',
-                    color: '#111827',
-                    backgroundColor: '#ffffff',
-                    outline: 'none',
-                  }}
-                />
-              </div>
-
-              <div style={{ minWidth: 0 }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                  FECHA HASTA
-                </label>
-                <input
-                  type="date"
-                  value={filterFechaHasta}
-                  onChange={(e) => {
-                    setDatePreset('custom');
-                    setFilterFechaHasta(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    minWidth: 0,
-                    height: '40px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '12.5px',
-                    color: '#111827',
-                    backgroundColor: '#ffffff',
-                    outline: 'none',
-                  }}
-                />
-              </div>
-
-              <div style={{ minWidth: 0 }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                  RANGO DE PESO (KG)
-                </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min="0"
-                    placeholder="Mín"
-                    value={filterPesoMin}
-                    onChange={(e) => {
-                      setFilterPesoMin(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    style={{
-                      width: '50%',
-                      minWidth: 0,
-                      height: '40px',
-                      padding: '0 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '12.5px',
-                      color: '#111827',
-                      backgroundColor: '#ffffff',
-                      outline: 'none',
-                    }}
-                  />
-                  <span style={{ color: '#94a3b8', fontSize: '12px' }}>–</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min="0"
-                    placeholder="Máx"
-                    value={filterPesoMax}
-                    onChange={(e) => {
-                      setFilterPesoMax(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    style={{
-                      width: '50%',
-                      minWidth: 0,
-                      height: '40px',
-                      padding: '0 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '12.5px',
-                      color: '#111827',
-                      backgroundColor: '#ffffff',
-                      outline: 'none',
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+          <WarehouseAdvancedFiltersPanel
+            filterFechaTipo={filterFechaTipo}
+            setFilterFechaTipo={setFilterFechaTipo}
+            filterFechaDesde={filterFechaDesde}
+            setFilterFechaDesde={setFilterFechaDesde}
+            filterFechaHasta={filterFechaHasta}
+            setFilterFechaHasta={setFilterFechaHasta}
+            filterPesoMin={filterPesoMin}
+            setFilterPesoMin={setFilterPesoMin}
+            filterPesoMax={filterPesoMax}
+            setFilterPesoMax={setFilterPesoMax}
+            filterSortBy={filterSortBy}
+            setFilterSortBy={setFilterSortBy}
+            datePreset={datePreset}
+            setDatePreset={setDatePreset}
+            advancedFiltersCount={advancedFiltersCount}
+            applyDatePreset={applyDatePreset}
+            setCurrentPage={setCurrentPage}
+          />
         )}
 
         {/* Chips de Filtros Activos */}
@@ -1269,7 +1092,7 @@ export default function WarehouseView({
             )}
             {(filterFechaDesde.trim() || filterFechaHasta.trim()) && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                📅 {filterFechaTipo === 'actualizado_en' ? 'Modificado' : 'Registro'}: {filterFechaDesde || 'Inicio'} al {filterFechaHasta || 'Hoy'}
+                📅 {filterFechaTipo === 'actualizado_en' ? 'Modificado' : 'Registro'}: {formatLimaDateRangeSummary(filterFechaDesde, filterFechaHasta).detailLabel}
                 <button
                   type="button"
                   onClick={() => { applyDatePreset('all'); setCurrentPage(1); }}
@@ -1282,11 +1105,24 @@ export default function WarehouseView({
             )}
             {(filterPesoMin.trim() || filterPesoMax.trim()) && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                ⚖ Peso: {filterPesoMin ? `${filterPesoMin}kg` : '0'} a {filterPesoMax ? `${filterPesoMax}kg` : '∞'}
+                ⚖ Peso: {formatWeightRangeSummary(filterPesoMin, filterPesoMax) || `${filterPesoMin || '0'} a ${filterPesoMax || '∞'} kg`}
                 <button
                   type="button"
                   onClick={() => { setFilterPesoMin(''); setFilterPesoMax(''); setCurrentPage(1); }}
                   aria-label="Quitar filtro Peso"
+                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                >
+                  <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
+                </button>
+              </span>
+            )}
+            {filterSortBy !== DEFAULT_PACKAGE_SORT && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
+                ↕ Orden: {getPackageSortOption(filterSortBy).label}
+                <button
+                  type="button"
+                  onClick={() => { setFilterSortBy(DEFAULT_PACKAGE_SORT); setCurrentPage(1); }}
+                  aria-label="Restablecer orden predeterminado"
                   style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />

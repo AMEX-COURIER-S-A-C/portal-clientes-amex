@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthSession } from '@/lib/supabase/auth-guard';
 import { getClientKeywords, applyClientScopeFilter } from '@/lib/portal/clientFilter';
-import { applyPackageQueryFilters } from '@/lib/portal/packageFilters';
+import { applyPackageQueryFilters, applyPackageSortOrder } from '@/lib/portal/packageFilters';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,8 +44,9 @@ export async function POST(req: Request) {
     const to = from + safePerPage - 1;
 
     // Ejecutar consulta de filas (Index Scan con LIMIT) y conteo en paralelo sin bloquear el planificador
-    const dataQuery = applyPackageQueryFilters(
-      portalAdmin.from('paquetes_portal').select(`
+    const dataQuery = applyPackageSortOrder(
+      applyPackageQueryFilters(
+        portalAdmin.from('paquetes_portal').select(`
         id,
         numero_recibo_bodega,
         tracking,
@@ -59,11 +60,11 @@ export async function POST(req: Request) {
         creado_en,
         actualizado_en
       `),
-      clientInfo,
-      filters
-    )
-      .order('creado_en', { ascending: false })
-      .range(from, to);
+        clientInfo,
+        filters
+      ),
+      filters?.sortBy
+    ).range(from, to);
 
     const countQuery = applyPackageQueryFilters(
       portalAdmin.from('paquetes_portal').select('id', { count: 'exact', head: true }),

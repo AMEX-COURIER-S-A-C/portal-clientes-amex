@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadminSession } from '@/lib/supabase/auth-guard';
+import { isSuperadminEmail } from '@/lib/portal/superadmin';
+import { estimateClientPackagesFromCatalog } from '@/lib/portal/matching';
+import { fetchCatalogPackageEntries } from '@/lib/portal/catalogPackages';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,9 +51,10 @@ export async function GET(req: Request) {
       return all;
     };
 
-    const [allProfiles, allAuthUsers] = await Promise.all([
+    const [allProfiles, allAuthUsers, catalogEntries] = await Promise.all([
       fetchAllProfiles(),
       fetchAllAuthUsers(),
+      fetchCatalogPackageEntries(portalAdmin),
     ]);
 
     const authMap = new Map<string, any>();
@@ -69,8 +73,19 @@ export async function GET(req: Request) {
         auth?.last_sign_in_at || auth?.user_metadata?.password_establecido === true
       );
 
+      const paquetesEstimados = isSuperadminEmail(p.email)
+        ? null
+        : estimateClientPackagesFromCatalog(
+            {
+              exactConsignees: p.alias_palabras_clave,
+              groupKeywords: p.palabras_clave_grupo,
+            },
+            catalogEntries
+          );
+
       return {
         ...p,
+        paquetes_estimados: paquetesEstimados,
         password_establecido: passwordEstablecido,
         ultimo_acceso: auth?.last_sign_in_at || null,
         invitado_en: auth?.invited_at || null,

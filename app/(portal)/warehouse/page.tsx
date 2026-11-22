@@ -9,6 +9,11 @@ import { usePortalSession } from '@/components/portal/PortalShell';
 import WarehouseView from '@/components/warehouse/WarehouseView';
 import { PaqueteTIB } from '@/lib/portal/types';
 import { getLimaDatePresetRange } from '@/lib/portal/limaTime';
+import {
+  DEFAULT_PACKAGE_SORT,
+  normalizePackageSortBy,
+  type PackageSortBy,
+} from '@/lib/portal/packageQueryOptions';
 import { computePaginationPages } from '@/lib/portal/pagination';
 
 const PhotoLightboxModal = dynamic(() => import('@/components/warehouse/PhotoLightboxModal'), {
@@ -29,6 +34,7 @@ interface SavedWarehouseState {
   filterFechaHasta?: string;
   filterPesoMin?: string;
   filterPesoMax?: string;
+  filterSortBy?: PackageSortBy;
   datePreset?: string;
   showAdvancedFilters?: boolean;
 }
@@ -93,6 +99,9 @@ export default function WarehousePage() {
   const [filterFechaHasta, setFilterFechaHasta] = useState(initialSaved.filterFechaHasta || '');
   const [filterPesoMin, setFilterPesoMin] = useState(initialSaved.filterPesoMin || '');
   const [filterPesoMax, setFilterPesoMax] = useState(initialSaved.filterPesoMax || '');
+  const [filterSortBy, setFilterSortBy] = useState<PackageSortBy>(
+    normalizePackageSortBy(initialSaved.filterSortBy)
+  );
   const [datePreset, setDatePreset] = useState<string>(initialSaved.datePreset || 'all');
 
   // Paginación estilo TIB (50 filas por página)
@@ -123,6 +132,7 @@ export default function WarehousePage() {
         filterFechaHasta,
         filterPesoMin,
         filterPesoMax,
+        filterSortBy,
         datePreset,
         showAdvancedFilters,
       };
@@ -142,6 +152,7 @@ export default function WarehousePage() {
     filterFechaHasta,
     filterPesoMin,
     filterPesoMax,
+    filterSortBy,
     datePreset,
     showAdvancedFilters,
   ]);
@@ -201,6 +212,7 @@ export default function WarehousePage() {
     fechaHasta: filterFechaHasta,
     pesoMin: filterPesoMin,
     pesoMax: filterPesoMax,
+    sortBy: filterSortBy,
   });
 
   useEffect(() => {
@@ -215,6 +227,7 @@ export default function WarehousePage() {
       fechaHasta: filterFechaHasta,
       pesoMin: filterPesoMin,
       pesoMax: filterPesoMax,
+      sortBy: filterSortBy,
     };
   }, [
     appliedWr,
@@ -227,6 +240,7 @@ export default function WarehousePage() {
     filterFechaHasta,
     filterPesoMin,
     filterPesoMax,
+    filterSortBy,
   ]);
 
   const fetchPaquetes = useCallback(
@@ -244,6 +258,7 @@ export default function WarehousePage() {
         fechaHasta?: string;
         pesoMin?: string;
         pesoMax?: string;
+        sortBy?: PackageSortBy;
       }
     ) => {
       if (!email) return;
@@ -273,6 +288,7 @@ export default function WarehousePage() {
         const activeFechaHasta = customFilters?.fechaHasta !== undefined ? customFilters.fechaHasta : current.fechaHasta;
         const activePesoMin = customFilters?.pesoMin !== undefined ? customFilters.pesoMin : current.pesoMin;
         const activePesoMax = customFilters?.pesoMax !== undefined ? customFilters.pesoMax : current.pesoMax;
+        const activeSortBy = customFilters?.sortBy !== undefined ? customFilters.sortBy : current.sortBy;
 
         const res = await authFetch('/api/paquetes-portal', {
           method: 'POST',
@@ -293,6 +309,7 @@ export default function WarehousePage() {
               fechaHasta: activeFechaHasta,
               pesoMin: activePesoMin,
               pesoMax: activePesoMax,
+              sortBy: activeSortBy,
             },
           }),
         });
@@ -421,6 +438,7 @@ export default function WarehousePage() {
     filterFechaHasta,
     filterPesoMin,
     filterPesoMax,
+    filterSortBy,
     fetchPaquetes,
   ]);
 
@@ -510,6 +528,7 @@ export default function WarehousePage() {
     if (filterEstado.trim()) count++;
     if (filterFechaDesde.trim() || filterFechaHasta.trim()) count++;
     if (filterPesoMin.trim() || filterPesoMax.trim()) count++;
+    if (filterSortBy !== DEFAULT_PACKAGE_SORT) count++;
     return count;
   }, [
     appliedWr,
@@ -521,14 +540,16 @@ export default function WarehousePage() {
     filterFechaHasta,
     filterPesoMin,
     filterPesoMax,
+    filterSortBy,
   ]);
 
   const advancedFiltersCount = useMemo(() => {
     let count = 0;
     if (filterFechaDesde.trim() || filterFechaHasta.trim()) count++;
     if (filterPesoMin.trim() || filterPesoMax.trim()) count++;
+    if (filterSortBy !== DEFAULT_PACKAGE_SORT) count++;
     return count;
-  }, [filterFechaDesde, filterFechaHasta, filterPesoMin, filterPesoMax]);
+  }, [filterFechaDesde, filterFechaHasta, filterPesoMin, filterPesoMax, filterSortBy]);
 
   const handleManualRefresh = () => {
     setIsRefreshing(true);
@@ -562,6 +583,18 @@ export default function WarehousePage() {
     }
   };
 
+  const handleSelectConsignatario = (nombre: string) => {
+    const next = nombre.trim();
+    if (next === filterConsignatario) return;
+    if (user?.email) {
+      setIsSearching(true);
+    }
+    setFilterConsignatario(next);
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    }
+  };
+
   const handleClearFilters = () => {
     setFilterWr('');
     setFilterTracking('');
@@ -572,10 +605,12 @@ export default function WarehousePage() {
     setIsConsignatarioFilterOpen(false);
     setFilterTipo('');
     setFilterEstado('');
+    setFilterFechaTipo('creado_en');
     setFilterFechaDesde('');
     setFilterFechaHasta('');
     setFilterPesoMin('');
     setFilterPesoMax('');
+    setFilterSortBy(DEFAULT_PACKAGE_SORT);
     setDatePreset('all');
     setCurrentPage(1);
     latestFiltersRef.current = {
@@ -585,10 +620,12 @@ export default function WarehousePage() {
       consignatario: '',
       tipo: '',
       estado: '',
+      fechaTipo: 'creado_en',
       fechaDesde: '',
       fechaHasta: '',
       pesoMin: '',
       pesoMax: '',
+      sortBy: DEFAULT_PACKAGE_SORT,
     };
     try {
       sessionStorage.removeItem(WAREHOUSE_STORAGE_KEY);
@@ -601,10 +638,12 @@ export default function WarehousePage() {
       consignatario: '',
       tipo: '',
       estado: '',
+      fechaTipo: 'creado_en',
       fechaDesde: '',
       fechaHasta: '',
       pesoMin: '',
       pesoMax: '',
+      sortBy: DEFAULT_PACKAGE_SORT,
     });
   };
 
@@ -676,6 +715,7 @@ export default function WarehousePage() {
         handleClearTracking={handleClearTracking}
         filterConsignatario={filterConsignatario}
         setFilterConsignatario={setFilterConsignatario}
+        onSelectConsignatario={handleSelectConsignatario}
         filterTipo={filterTipo}
         setFilterTipo={setFilterTipo}
         filterEstado={filterEstado}
@@ -700,6 +740,8 @@ export default function WarehousePage() {
         setFilterPesoMin={setFilterPesoMin}
         filterPesoMax={filterPesoMax}
         setFilterPesoMax={setFilterPesoMax}
+        filterSortBy={filterSortBy}
+        setFilterSortBy={setFilterSortBy}
         datePreset={datePreset}
         setDatePreset={setDatePreset}
         activeFiltersCount={activeFiltersCount}

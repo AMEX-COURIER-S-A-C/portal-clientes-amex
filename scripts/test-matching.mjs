@@ -4,11 +4,18 @@ import {
   buildExactPostgresPattern,
   buildGroupPostgresPattern,
   buildPostgrestMatchingOrFilter,
+  estimateClientPackagesFromCatalog,
   matchesConsigneeRule,
   matchesExactConsignee,
   matchesGroupKeyword,
+  normalizeCatalogPackageEntries,
   normalizeMatchingRules,
 } from '../lib/portal/matching.ts';
+import {
+  nextPackagesSortOrder,
+  sortClientsByTotalPackages,
+} from '../lib/portal/clientDirectorySort.ts';
+import { resolveConsignatarioEnterMatch } from '../lib/portal/keywords.ts';
 
 test('Caso JAVIER: nombre_completo no se inyecta y exactos bloquean terceros', () => {
   const rules = normalizeMatchingRules({
@@ -90,4 +97,83 @@ test('Fallback de nombre_completo solo aplica en alta inicial vacía', () => {
     applyFallbackWhenEmpty: false,
   });
   assert.deepEqual(updatedEmpty.exactConsignees, []);
+});
+
+test('estimateClientPackagesFromCatalog suma reglas exactas y siglas sin capturar homónimos', () => {
+  const catalog = normalizeCatalogPackageEntries([
+    { nombre: '  amex   aura  jessenia ', total_paquetes: 120 },
+    { nombre: 'AMEX LAURA PEREZ', total_paquetes: 50 },
+    { nombre: 'AMEX BRIGITTE', total_paquetes: 40 },
+    { nombre: 'AMEX BRIGITTE CORDOVA', total_paquetes: 15 },
+    { nombre: '', total_paquetes: 999 },
+  ]);
+
+  assert.equal(catalog.length, 4);
+
+  const totalAuraAndBrigitte = estimateClientPackagesFromCatalog(
+    {
+      exactConsignees: ['AMEX BRIGITTE'],
+      groupKeywords: ['AURA'],
+    },
+    catalog
+  );
+  assert.equal(totalAuraAndBrigitte, 160);
+
+  const totalSinReglas = estimateClientPackagesFromCatalog(
+    {
+      exactConsignees: [],
+      groupKeywords: [],
+    },
+    catalog
+  );
+  assert.equal(totalSinReglas, 0);
+});
+
+test('sortClientsByTotalPackages cicla ordenamiento sin mutar y ubica Global en extremos', () => {
+  assert.equal(nextPackagesSortOrder('default'), 'desc');
+  assert.equal(nextPackagesSortOrder('desc'), 'asc');
+  assert.equal(nextPackagesSortOrder('asc'), 'default');
+
+  const isSuper = (email) => email === 'admin@amex.pe';
+  const input = [
+    { id: '1', email: 'uno@cliente.pe', paquetes_estimados: 10 },
+    { id: '2', email: 'admin@amex.pe', paquetes_estimados: null },
+    { id: '3', email: 'cero@cliente.pe', paquetes_estimados: 0 },
+    { id: '4', email: 'top@cliente.pe', paquetes_estimados: 977 },
+  ];
+
+  const defaultRes = sortClientsByTotalPackages(input, 'default', isSuper);
+  assert.deepEqual(defaultRes.map((c) => c.id), ['1', '2', '3', '4']);
+
+  const descRes = sortClientsByTotalPackages(input, 'desc', isSuper);
+  assert.deepEqual(descRes.map((c) => c.id), ['2', '4', '1', '3']);
+
+  const ascRes = sortClientsByTotalPackages(input, 'asc', isSuper);
+  assert.deepEqual(ascRes.map((c) => c.id), ['3', '1', '4', '2']);
+
+  // Garantiza inmutabilidad del arreglo original
+  assert.deepEqual(input.map((c) => c.id), ['1', '2', '3', '4']);
+});
+
+test('resolveConsignatarioEnterMatch selecciona coincidencia exacta o única y evita ambigüedad con múltiples resultados', () => {
+  const options = [
+    { nombre: 'AMEX BRIGITTE' },
+    { nombre: 'AMEX BRIGITTE CORDOVA' },
+  ];
+
+  // Coincidencia exacta (tolerante a mayúsculas y espacios múltiples)
+  assert.equal(resolveConsignatarioEnterMatch('  amex   brigitte ', options), 'AMEX BRIGITTE');
+
+  // Múltiples opciones sin coincidencia exacta -> null (para dejar elegir en el desplegable)
+  assert.equal(resolveConsignatarioEnterMatch('BRIGITTE', options), null);
+
+  // Exactamente 1 opción disponible -> selecciona directamente
+  assert.equal(
+    resolveConsignatarioEnterMatch('FUSTER', [{ nombre: 'AMEX WALTER FUSTER' }]),
+    'AMEX WALTER FUSTER'
+  );
+
+  // Texto vacío o lista vacía -> null
+  assert.equal(resolveConsignatarioEnterMatch('   ', [{ nombre: 'AMEX WALTER FUSTER' }]), null);
+  assert.equal(resolveConsignatarioEnterMatch('WALTER', []), null);
 });

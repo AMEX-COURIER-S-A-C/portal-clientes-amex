@@ -87,3 +87,30 @@ export function buildValidMatchingTerms(
 
   return terms;
 }
+
+/**
+ * Resuelve si al pulsar Enter en el buscador de consignatarios existe una selección inequívoca:
+ * - Coincidencia exacta normalizada con lo escrito, o
+ * - Exactamente 1 opción disponible para el texto buscado.
+ * Si hay múltiples coincidencias sin exacto o el texto está vacío, retorna null para dejar elegir en la lista.
+ */
+export function resolveConsignatarioEnterMatch(
+  searchTerm: string,
+  options: Array<{ nombre?: string | null }>
+): string | null {
+  const cleanQuery = cleanExactString(searchTerm);
+  if (!cleanQuery || !Array.isArray(options) || options.length === 0) {
+    return null;
+  }
+
+  const exactMatch = options.find((opt) => cleanExactString(opt?.nombre) === cleanQuery);
+  if (exactMatch?.nombre) {
+    return exactMatch.nombre;
+  }
+
+  if (options.length === 1 && options[0]?.nombre) {
+    return options[0].nombre;
+  }
+
+  return null;
+}

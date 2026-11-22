@@ -2,7 +2,6 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { supabasePortal } from '@/lib/supabase/portal-client';
 import { authFetch } from '@/lib/portal/authFetch';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
@@ -12,9 +11,9 @@ import {
   isInternalStaffEmail,
   type PortalRole,
 } from '@/lib/portal/roles';
-import { ToastNotice } from '@/lib/portal/types';
 import PortalHeader from '@/components/warehouse/PortalHeader';
 import { PortalEntryShellSkeleton } from '@/components/ui/PortalSkeletons';
+import { ToastBanner, useToastNotice } from '@/components/ui/ToastBanner';
 
 interface PortalSessionContextValue {
   user: any;
@@ -60,23 +59,12 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   const [totalSystemCount, setTotalSystemCount] = useState<number>(0);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const [toast, setToast] = useState<ToastNotice | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toast, showToast, clearToast } = useToastNotice();
 
   const staticRole = getStaticRoleFromEmail(user?.email);
   const role: PortalRole = verifiedRole ?? staticRole;
   const isSuperadmin = role === 'superadmin' && isSuperadminEmail(user?.email);
   const isInternalStaff = role === 'interno';
-
-  const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    setToast({ id: Date.now(), type, message });
-    toastTimerRef.current = setTimeout(() => {
-      setToast(null);
-    }, 5500);
-  }, []);
 
   useEffect(() => {
     document.documentElement.classList.add('amex-client-portal');
@@ -99,9 +87,6 @@ export default function PortalShell({ children }: { children: React.ReactNode })
       document.body.style.overflowY = '';
       document.body.style.height = '';
       window.removeEventListener('keydown', handleKeyDown);
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-      }
     };
   }, []);
 
@@ -285,84 +270,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         </main>
 
         {/* Notificación Flotante (Toast) */}
-        {toast && (
-          <div
-            key={toast.id}
-            role={toast.type === 'error' ? 'alert' : 'status'}
-            style={{
-              position: 'fixed',
-              bottom: 'calc(16px + env(safe-area-inset-bottom))',
-              right: '16px',
-              zIndex: 130,
-              maxWidth: 'min(420px, calc(100vw - 32px))',
-              backgroundColor:
-                toast.type === 'success'
-                  ? '#ecfdf5'
-                  : toast.type === 'error'
-                  ? '#fef2f2'
-                  : '#eff6ff',
-              border: `1px solid ${
-                toast.type === 'success'
-                  ? '#a7f3d0'
-                  : toast.type === 'error'
-                  ? '#fecaca'
-                  : '#bfdbfe'
-              }`,
-              color:
-                toast.type === 'success'
-                  ? '#065f46'
-                  : toast.type === 'error'
-                  ? '#991b1b'
-                  : '#1e40af',
-              borderRadius: '10px',
-              boxShadow:
-                '0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 4px 10px -4px rgba(0, 0, 0, 0.1)',
-              padding: '12px 14px',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '10px',
-              fontSize: '13px',
-              lineHeight: 1.4,
-            }}
-          >
-            {toast.type === 'success' ? (
-              <CheckCircle2
-                style={{ width: '18px', height: '18px', color: '#16a34a', flexShrink: 0, marginTop: '1px' }}
-                aria-hidden="true"
-              />
-            ) : (
-              <AlertCircle
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  color: toast.type === 'error' ? '#dc2626' : '#2563eb',
-                  flexShrink: 0,
-                  marginTop: '1px',
-                }}
-                aria-hidden="true"
-              />
-            )}
-            <span style={{ flex: 1, fontWeight: 600 }}>{toast.message}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Cerrar notificación"
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: '2px',
-                color: 'inherit',
-                opacity: 0.7,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <X style={{ width: '14px', height: '14px' }} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        <ToastBanner toast={toast} onClose={clearToast} />
 
         {/* Footer minimalista */}
         <footer

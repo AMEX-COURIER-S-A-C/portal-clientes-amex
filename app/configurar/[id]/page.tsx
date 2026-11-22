@@ -9,6 +9,7 @@ import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { cleanExactString } from '@/lib/portal/keywords';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
 import { ConfigurarClientePageSkeleton } from '@/components/ui/PortalSkeletons';
+import { ToastBanner, useToastNotice } from '@/components/ui/ToastBanner';
 import MatchingPreviewBox from '@/components/admin/MatchingPreviewBox';
 import {
   ArrowLeft,
@@ -57,15 +58,13 @@ export default function ConfigurarClientePage() {
   // Estados de carga y guardado
   const [isLoadingClient, setIsLoadingClient] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadErrorMessage, setLoadErrorMessage] = useState<string | null>(null);
   const [isResending, setIsResending] = useState(false);
-  const [resendMsg, setResendMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const { toast, showToast, clearToast } = useToastNotice();
 
   const handleResendActivation = async () => {
     if (!email || isResending) return;
     setIsResending(true);
-    setResendMsg(null);
     try {
       const res = await authFetch('/api/restablecer-password', {
         method: 'POST',
@@ -74,9 +73,9 @@ export default function ConfigurarClientePage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al enviar enlace');
-      setResendMsg({ type: 'success', text: data.message || `Enlace enviado exitosamente a ${email}` });
+      showToast('success', data.message || `Enlace enviado exitosamente a ${email}`);
     } catch (err: any) {
-      setResendMsg({ type: 'error', text: err.message || 'Error al reenviar enlace' });
+      showToast('error', err.message || 'Error al reenviar enlace');
     } finally {
       setIsResending(false);
     }
@@ -154,7 +153,7 @@ export default function ConfigurarClientePage() {
   const loadClientData = useCallback(async () => {
     if (!clientId) return;
     setIsLoadingClient(true);
-    setErrorMessage(null);
+    setLoadErrorMessage(null);
     try {
       const res = await authFetch(`/api/actualizar-usuario?id=${encodeURIComponent(clientId)}`);
       const data = await res.json();
@@ -169,7 +168,7 @@ export default function ConfigurarClientePage() {
       setGroupKeywords(Array.isArray(c.palabras_clave_grupo) ? c.palabras_clave_grupo : []);
       setPaquetesVinculados(data.paquetes_vinculados || 0);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Error al cargar el cliente');
+      setLoadErrorMessage(err.message || 'Error al cargar el cliente');
     } finally {
       setIsLoadingClient(false);
     }
@@ -243,8 +242,6 @@ export default function ConfigurarClientePage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
-    setErrorMessage(null);
-    setSuccessMessage(null);
 
     try {
       const res = await authFetch('/api/actualizar-usuario', {
@@ -263,11 +260,16 @@ export default function ConfigurarClientePage() {
       if (!res.ok) throw new Error(data.error || 'Error al guardar los cambios');
 
       setPaquetesVinculados(data.paquetes_vinculados || 0);
-      setSuccessMessage(
-        `¡Configuración guardada exitosamente! Se vincularon ${(data.paquetes_vinculados || 0).toLocaleString()} paquetes al portal de este cliente.`
+      showToast(
+        'success',
+        `¡Configuración guardada exitosamente! Se vincularon ${(data.paquetes_vinculados || 0).toLocaleString()} paquetes al portal de este cliente.`,
+        {
+          actionHref: '/configuracion',
+          actionLabel: '← Volver al Directorio de Clientes',
+        }
       );
     } catch (err: any) {
-      setErrorMessage(err.message || 'Error al actualizar');
+      showToast('error', err.message || 'Error al actualizar');
     } finally {
       setIsSaving(false);
     }
@@ -345,18 +347,11 @@ export default function ConfigurarClientePage() {
           </div>
         </div>
 
-        {/* Notificaciones */}
-        {successMessage && (
-          <div style={{ padding: '14px 18px', borderRadius: '10px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '10px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-            <CheckCircle2 style={{ width: '20px', height: '20px', flexShrink: 0, color: '#059669' }} />
-            <span style={{ fontWeight: 600 }}>{successMessage}</span>
-          </div>
-        )}
-
-        {errorMessage && (
+        {/* Error de carga inicial */}
+        {loadErrorMessage && (
           <div style={{ padding: '14px 18px', borderRadius: '10px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <AlertCircle style={{ width: '20px', height: '20px', flexShrink: 0, color: '#dc2626' }} />
-            <span>{errorMessage}</span>
+            <span>{loadErrorMessage}</span>
           </div>
         )}
 
@@ -953,28 +948,6 @@ export default function ConfigurarClientePage() {
                   <span>{isResending ? 'Enviando enlace...' : 'Enviar Enlace para Restablecer Contraseña'}</span>
                 </button>
               </div>
-              {resendMsg && (
-                <div style={{
-                  marginTop: '8px',
-                  padding: '8px 12px',
-                  borderRadius: '6px',
-                  backgroundColor: resendMsg.type === 'success' ? '#ecfdf5' : '#fef2f2',
-                  border: `1px solid ${resendMsg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
-                  color: resendMsg.type === 'success' ? '#065f46' : '#991b1b',
-                  fontSize: '11.5px',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}>
-                  {resendMsg.type === 'success' ? (
-                    <CheckCircle2 style={{ width: '13px', height: '13px', flexShrink: 0 }} />
-                  ) : (
-                    <AlertCircle style={{ width: '13px', height: '13px', flexShrink: 0 }} />
-                  )}
-                  <span>{resendMsg.text}</span>
-                </div>
-              )}
             </div>
 
             {/* Control de Estado de Cuenta (Activar / Desactivar) */}
@@ -1045,7 +1018,7 @@ export default function ConfigurarClientePage() {
           {/* Botones de Acción */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', paddingTop: '18px', borderTop: '1px solid #e2e8f0', marginTop: '10px' }}>
             <Link
-              href="/?tab=configuracion"
+              href="/configuracion"
               style={{ padding: '10px 18px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '13px', fontWeight: 700, textDecoration: 'none' }}
             >
               Cancelar
@@ -1085,6 +1058,8 @@ export default function ConfigurarClientePage() {
           </div>
         </form>
       </main>
+
+      <ToastBanner toast={toast} onClose={clearToast} position="top-right" />
     </div>
   );
 }

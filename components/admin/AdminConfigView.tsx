@@ -24,6 +24,11 @@ import {
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { cleanExactString } from '@/lib/portal/keywords';
 import { scrollElementToStart } from '@/lib/portal/scroll';
+import {
+  nextPackagesSortOrder,
+  PackagesSortOrder,
+  sortClientsByTotalPackages,
+} from '@/lib/portal/clientDirectorySort';
 import { ConfigTableSkeletonRows } from '@/components/ui/PortalSkeletons';
 import TablePaginationBar from '@/components/ui/TablePaginationBar';
 import InternalStaffPanel from '@/components/admin/InternalStaffPanel';
@@ -33,6 +38,85 @@ import {
   TibCatalogClient,
   UsuarioInternoItem,
 } from '@/lib/portal/types';
+
+function ClientPackageTotalBadge({
+  email,
+  paquetesEstimados,
+  totalSystemCount,
+}: {
+  email: string;
+  paquetesEstimados?: number | null;
+  totalSystemCount: number;
+}) {
+  if (isSuperadminEmail(email)) {
+    return (
+      <span
+        title={
+          totalSystemCount > 0
+            ? `Acceso Global (${totalSystemCount.toLocaleString()} paquetes en el sistema)`
+            : 'Acceso Global (Todos los paquetes del sistema)'
+        }
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          backgroundColor: '#fff7ed',
+          color: '#c2410c',
+          border: '1px solid #fed7aa',
+          padding: '3px 9px',
+          borderRadius: '12px',
+          fontSize: '11px',
+          fontWeight: 800,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        Global
+      </span>
+    );
+  }
+
+  if (typeof paquetesEstimados !== 'number') {
+    return <span style={{ color: '#9ca3af', fontSize: '12px' }}>—</span>;
+  }
+
+  if (paquetesEstimados === 0) {
+    return (
+      <span
+        title="Sin paquetes vinculados con las reglas actuales"
+        style={{
+          backgroundColor: '#f1f5f9',
+          color: '#64748b',
+          border: '1px solid #e2e8f0',
+          padding: '3px 8px',
+          borderRadius: '12px',
+          fontSize: '11px',
+          fontWeight: 700,
+          display: 'inline-block',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        0
+      </span>
+    );
+  }
+
+  return (
+    <span
+      title={`${paquetesEstimados.toLocaleString()} paquetes vinculados según sus reglas de matching`}
+      style={{
+        backgroundColor: '#ffedd5',
+        color: '#c2410c',
+        padding: '3px 8px',
+        borderRadius: '12px',
+        fontSize: '11px',
+        fontWeight: 800,
+        display: 'inline-block',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {paquetesEstimados.toLocaleString()}
+    </span>
+  );
+}
 
 export interface AdminConfigViewProps {
   clientsList: ClientePortalItem[];
@@ -111,6 +195,12 @@ export default function AdminConfigView({
 }: AdminConfigViewProps) {
   const tibTableRef = React.useRef<HTMLDivElement | null>(null);
   const tibTotalPages = Math.max(1, Math.ceil(tibCatalogTotal / 15));
+  const [packagesSortOrder, setPackagesSortOrder] = React.useState<PackagesSortOrder>('default');
+
+  const sortedClientsList = React.useMemo(
+    () => sortClientsByTotalPackages(filteredClientsList, packagesSortOrder, isSuperadminEmail),
+    [filteredClientsList, packagesSortOrder]
+  );
 
   const goToTibPage = (nextPage: number, shouldScroll = false) => {
     if (nextPage === tibCatalogPage) return;
@@ -492,6 +582,49 @@ export default function AdminConfigView({
                     <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Consignatario / Nombre</th>
                     <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Correo (Login)</th>
                     <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Palabras Clave (Matching)</th>
+                    <th
+                      style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', whiteSpace: 'nowrap' }}
+                      aria-sort={
+                        packagesSortOrder === 'asc'
+                          ? 'ascending'
+                          : packagesSortOrder === 'desc'
+                            ? 'descending'
+                            : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPackagesSortOrder((prev) => nextPackagesSortOrder(prev))}
+                        title={
+                          packagesSortOrder === 'default'
+                            ? 'Ordenar por Total Paquetes (Mayor a menor)'
+                            : packagesSortOrder === 'desc'
+                              ? 'Ordenar por Total Paquetes (Menor a mayor)'
+                              : 'Volver al orden original por fecha de registro'
+                        }
+                        className="amex-focus-ring"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '4px',
+                          background: 'none',
+                          border: 'none',
+                          padding: '2px 4px',
+                          margin: '-2px -4px',
+                          borderRadius: '4px',
+                          font: 'inherit',
+                          fontWeight: 700,
+                          color: packagesSortOrder === 'default' ? '#4b5563' : '#c2410c',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span>Total Paquetes</span>
+                        <span style={{ fontSize: '11px', lineHeight: 1, opacity: packagesSortOrder === 'default' ? 0.45 : 1 }}>
+                          {packagesSortOrder === 'desc' ? '↓' : packagesSortOrder === 'asc' ? '↑' : '⇅'}
+                        </span>
+                      </button>
+                    </th>
                     <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
                     <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Fecha Registro</th>
                     <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '350px' }}>Acciones</th>
@@ -499,10 +632,10 @@ export default function AdminConfigView({
                 </thead>
                 <tbody style={{ opacity: isLoadingClients && clientsList.length > 0 ? 0.55 : 1, transition: 'opacity 0.2s ease' }}>
                   {isLoadingClients && clientsList.length === 0 ? (
-                    <ConfigTableSkeletonRows rows={7} variant="usuarios" />
-                  ) : filteredClientsList.length === 0 ? (
+                    <ConfigTableSkeletonRows rows={7} variant="clientes" />
+                  ) : sortedClientsList.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
+                      <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
                         <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} />
                         <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                           {clientSearchQuery.trim()
@@ -535,7 +668,7 @@ export default function AdminConfigView({
                       </td>
                     </tr>
                   ) : (
-                    filteredClientsList.map((c, idx) => (
+                    sortedClientsList.map((c, idx) => (
                       <tr key={c.id} style={{ borderBottom: '1px solid #f3f4f6', backgroundColor: idx % 2 === 0 ? '#ffffff' : '#fafbfc' }}>
                         <td style={{ padding: '12px 14px', fontWeight: 700, color: '#111827' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -633,6 +766,13 @@ export default function AdminConfigView({
                               Sin reglas asignadas
                             </span>
                           )}
+                        </td>
+                        <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                          <ClientPackageTotalBadge
+                            email={c.email}
+                            paquetesEstimados={c.paquetes_estimados}
+                            totalSystemCount={totalSystemCount}
+                          />
                         </td>
                         <td style={{ padding: '12px 14px' }}>
                           {c.activo === false ? (

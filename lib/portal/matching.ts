@@ -218,3 +218,53 @@ export function buildPostgrestMatchingOrFilter(
 
   return conditions.length > 0 ? conditions.join(',') : null;
 }
+
+export interface CatalogPackageEntry {
+  name: string;
+  total: number;
+}
+
+/**
+ * Normaliza filas crudas de `amex_portal_clientes` para cálculo rápido de paquetes por cliente.
+ */
+export function normalizeCatalogPackageEntries(
+  rows: Array<{ nombre?: unknown; total_paquetes?: unknown }> = []
+): CatalogPackageEntry[] {
+  const entries: CatalogPackageEntry[] = [];
+  for (const row of rows) {
+    const name = cleanExactString(row?.nombre);
+    const total = Number(row?.total_paquetes || 0);
+    if (name) {
+      entries.push({
+        name,
+        total: Number.isFinite(total) ? total : 0,
+      });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Estima el total de paquetes de un cliente cruzando sus reglas exactas y siglas de agencia
+ * contra el catálogo TIB normalizado (`amex_portal_clientes`).
+ */
+export function estimateClientPackagesFromCatalog(
+  rulesInput: {
+    exactConsignees?: unknown;
+    groupKeywords?: unknown;
+  },
+  catalogEntries: CatalogPackageEntry[]
+): number {
+  const { exactConsignees, groupKeywords } = normalizeMatchingRules(rulesInput);
+  if (exactConsignees.length === 0 && groupKeywords.length === 0) {
+    return 0;
+  }
+
+  let estimated = 0;
+  for (const entry of catalogEntries) {
+    if (matchesConsigneeRule(entry.name, exactConsignees, groupKeywords)) {
+      estimated += entry.total;
+    }
+  }
+  return estimated;
+}

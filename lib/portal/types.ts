@@ -21,6 +21,7 @@ export interface ClientePortalItem {
   email: string;
   alias_palabras_clave: string[] | null;
   palabras_clave_grupo?: string[] | null;
+  paquetes_estimados?: number | null;
   activo: boolean;
   password_establecido?: boolean;
   ultimo_acceso?: string | null;
@@ -84,6 +85,8 @@ export interface ToastNotice {
   id: number;
   type: 'success' | 'error' | 'info';
   message: string;
+  actionHref?: string;
+  actionLabel?: string;
 }
 
 export interface KeywordsPopoverStyle {
