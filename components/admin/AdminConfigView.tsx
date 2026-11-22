@@ -217,7 +217,7 @@ export default function AdminConfigView({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ width: '38px', height: '38px', borderRadius: '10px', backgroundColor: '#ff5722', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', boxShadow: '0 2px 6px rgba(255,87,34,0.3)' }}>
-              <Settings style={{ width: '20px', height: '20px' }} />
+              <Settings style={{ width: '20px', height: '20px' }} aria-hidden="true" />
             </div>
             <div>
               <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#111827', margin: 0, letterSpacing: '-0.3px' }}>
@@ -249,7 +249,7 @@ export default function AdminConfigView({
               boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
             }}
           >
-            <Package style={{ width: '14px', height: '14px', color: '#ff5722' }} />
+            <Package style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
             <span>Volver a Listado Warehouse</span>
           </button>
 
@@ -271,7 +271,7 @@ export default function AdminConfigView({
               boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
             }}
           >
-            <BarChart3 style={{ width: '14px', height: '14px', color: '#ff5722' }} />
+            <BarChart3 style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
             <span>Estadísticas de Uso</span>
           </button>
         </div>
@@ -348,7 +348,7 @@ export default function AdminConfigView({
               opacity: isSyncingAll ? 0.7 : 1,
             }}
           >
-            <RefreshCw style={{ width: '13px', height: '13px', color: '#ff5722', animation: isSyncingAll ? 'spin 1s linear infinite' : 'none' }} />
+            <RefreshCw style={{ width: '13px', height: '13px', color: '#ff5722', animation: isSyncingAll ? 'spin 1s linear infinite' : 'none' }} aria-hidden="true" />
             <span>{isSyncingAll ? 'Sincronizando con TIB...' : 'Sincronizar con API TIB'}</span>
           </button>
         </div>
@@ -415,7 +415,7 @@ export default function AdminConfigView({
               transition: 'all 0.15s ease',
             }}
           >
-            <Users style={{ width: '15px', height: '15px' }} />
+            <Users style={{ width: '15px', height: '15px' }} aria-hidden="true" />
             <span>Usuarios Creados en Portal ({clientsList.length})</span>
           </button>
 
@@ -437,7 +437,7 @@ export default function AdminConfigView({
               transition: 'all 0.15s ease',
             }}
           >
-            <ShieldCheck style={{ width: '15px', height: '15px' }} />
+            <ShieldCheck style={{ width: '15px', height: '15px' }} aria-hidden="true" />
             <span>Equipo Interno AMEX ({staffList.length})</span>
           </button>
 
@@ -459,7 +459,7 @@ export default function AdminConfigView({
               transition: 'all 0.15s ease',
             }}
           >
-            <Package style={{ width: '15px', height: '15px' }} />
+            <Package style={{ width: '15px', height: '15px' }} aria-hidden="true" />
             <span>
               Catálogo Consignatarios TIB
               {tibCatalogTotal > 0 ? ` (${tibCatalogTotal.toLocaleString()})` : ''}
@@ -482,6 +482,7 @@ export default function AdminConfigView({
           <div>
             {resendNotice && (
               <div
+                role={resendNotice.type === 'error' ? 'alert' : 'status'}
                 style={{
                   marginBottom: '14px',
                   padding: '12px 16px',
@@ -498,14 +499,15 @@ export default function AdminConfigView({
                 }}
               >
                 {resendNotice.type === 'success' ? (
-                  <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981', flexShrink: 0 }} />
+                  <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981', flexShrink: 0 }} aria-hidden="true" />
                 ) : (
-                  <AlertCircle style={{ width: '18px', height: '18px', color: '#ef4444', flexShrink: 0 }} />
+                  <AlertCircle style={{ width: '18px', height: '18px', color: '#ef4444', flexShrink: 0 }} aria-hidden="true" />
                 )}
                 <div style={{ flex: 1 }}>{resendNotice.message}</div>
                 <button
                   type="button"
                   onClick={() => setResendNotice(null)}
+                  aria-label="Cerrar notificación"
                   style={{
                     background: 'none',
                     border: 'none',
@@ -525,8 +527,12 @@ export default function AdminConfigView({
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
               <div style={{ position: 'relative', width: '340px', maxWidth: '100%' }}>
+                <label htmlFor="admin-clients-search" className="visually-hidden">
+                  Buscar cliente, correo o consignatario
+                </label>
                 <Search style={{ width: '14px', height: '14px', color: '#9ca3af', position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} aria-hidden="true" />
                 <input
+                  id="admin-clients-search"
                   type="text"
                   value={clientSearchQuery}
                   onChange={(e) => setClientSearchQuery(e.target.value)}
@@ -575,14 +581,22 @@ export default function AdminConfigView({
               </span>
             </div>
 
-            <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Tabla de usuarios creados en el portal"
+              className="amex-table-scroll"
+              style={{ border: '1px solid #e5e7eb', borderRadius: '8px' }}
+            >
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                <caption className="visually-hidden">Usuarios creados en el portal de clientes</caption>
                 <thead>
                   <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '1px solid #e5e7eb' }}>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Consignatario / Nombre</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Correo (Login)</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Palabras Clave (Matching)</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Consignatario / Nombre</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Correo (Login)</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Palabras Clave (Matching)</th>
                     <th
+                      scope="col"
                       style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', whiteSpace: 'nowrap' }}
                       aria-sort={
                         packagesSortOrder === 'asc'
@@ -620,14 +634,14 @@ export default function AdminConfigView({
                         }}
                       >
                         <span>Total Paquetes</span>
-                        <span style={{ fontSize: '11px', lineHeight: 1, opacity: packagesSortOrder === 'default' ? 0.45 : 1 }}>
+                        <span aria-hidden="true" style={{ fontSize: '11px', lineHeight: 1, opacity: packagesSortOrder === 'default' ? 0.45 : 1 }}>
                           {packagesSortOrder === 'desc' ? '↓' : packagesSortOrder === 'asc' ? '↑' : '⇅'}
                         </span>
                       </button>
                     </th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Fecha Registro</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '350px' }}>Acciones</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Fecha Registro</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '350px' }}>Acciones</th>
                   </tr>
                 </thead>
                 <tbody style={{ opacity: isLoadingClients && clientsList.length > 0 ? 0.55 : 1, transition: 'opacity 0.2s ease' }}>
@@ -636,7 +650,7 @@ export default function AdminConfigView({
                   ) : sortedClientsList.length === 0 ? (
                     <tr>
                       <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
-                        <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} />
+                        <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} aria-hidden="true" />
                         <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                           {clientSearchQuery.trim()
                             ? `No hay clientes que coincidan con "${clientSearchQuery.trim()}"`
@@ -686,7 +700,7 @@ export default function AdminConfigView({
                         <td style={{ padding: '12px 14px', color: '#6b7280', fontSize: '11.5px', position: 'relative' }}>
                           {isSuperadminEmail(c.email) ? (
                             <span style={{ backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', padding: '2px 7px', borderRadius: '4px', fontSize: '10.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <ShieldCheck style={{ width: '11px', height: '11px', color: '#ea580c' }} />
+                              <ShieldCheck style={{ width: '11px', height: '11px', color: '#ea580c' }} aria-hidden="true" />
                               <span>Acceso Global (Todos los paquetes)</span>
                             </span>
                           ) : (Array.isArray(c.alias_palabras_clave) && c.alias_palabras_clave.length > 0) ||
@@ -751,6 +765,7 @@ export default function AdminConfigView({
                                   </span>
                                 )}
                                 <ChevronDown
+                                  aria-hidden="true"
                                   style={{
                                     width: '12px',
                                     height: '12px',
@@ -777,12 +792,12 @@ export default function AdminConfigView({
                         <td style={{ padding: '12px 14px' }}>
                           {c.activo === false ? (
                             <span style={{ backgroundColor: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <Ban style={{ width: '11px', height: '11px', color: '#dc2626' }} />
+                              <Ban style={{ width: '11px', height: '11px', color: '#dc2626' }} aria-hidden="true" />
                               <span>Desactivado</span>
                             </span>
                           ) : c.password_establecido ? (
                             <span style={{ backgroundColor: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <CheckCircle2 style={{ width: '11px', height: '11px', color: '#16a34a' }} />
+                              <CheckCircle2 style={{ width: '11px', height: '11px', color: '#16a34a' }} aria-hidden="true" />
                               <span>Activo</span>
                             </span>
                           ) : (
@@ -820,12 +835,12 @@ export default function AdminConfigView({
                             >
                               {resendingEmail === c.email ? (
                                 <>
-                                  <div style={{ width: '11px', height: '11px', border: '2px solid #ea580c', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                                  <div aria-hidden="true" style={{ width: '11px', height: '11px', border: '2px solid #ea580c', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                                   <span>Enviando...</span>
                                 </>
                               ) : (
                                 <>
-                                  <KeyRound style={{ width: '12px', height: '12px', color: '#ea580c' }} />
+                                  <KeyRound style={{ width: '12px', height: '12px', color: '#ea580c' }} aria-hidden="true" />
                                   <span>Restablecer</span>
                                 </>
                               )}
@@ -849,7 +864,7 @@ export default function AdminConfigView({
                                   whiteSpace: 'nowrap',
                                 }}
                               >
-                                <ShieldCheck style={{ width: '12px', height: '12px', color: '#0284c7' }} />
+                                <ShieldCheck style={{ width: '12px', height: '12px', color: '#0284c7' }} aria-hidden="true" />
                                 <span>Protegido</span>
                               </span>
                             ) : c.activo === false ? (
@@ -877,12 +892,12 @@ export default function AdminConfigView({
                               >
                                 {isTogglingActiveId === c.id ? (
                                   <>
-                                    <div style={{ width: '11px', height: '11px', border: '2px solid #16a34a', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                                    <div aria-hidden="true" style={{ width: '11px', height: '11px', border: '2px solid #16a34a', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                                     <span>Activando...</span>
                                   </>
                                 ) : (
                                   <>
-                                    <UserCheck style={{ width: '12px', height: '12px', color: '#16a34a' }} />
+                                    <UserCheck style={{ width: '12px', height: '12px', color: '#16a34a' }} aria-hidden="true" />
                                     <span>Activar</span>
                                   </>
                                 )}
@@ -912,12 +927,12 @@ export default function AdminConfigView({
                               >
                                 {isTogglingActiveId === c.id ? (
                                   <>
-                                    <div style={{ width: '11px', height: '11px', border: '2px solid #dc2626', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                                    <div aria-hidden="true" style={{ width: '11px', height: '11px', border: '2px solid #dc2626', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                                     <span>Desactivando...</span>
                                   </>
                                 ) : (
                                   <>
-                                    <UserX style={{ width: '12px', height: '12px', color: '#dc2626' }} />
+                                    <UserX style={{ width: '12px', height: '12px', color: '#dc2626' }} aria-hidden="true" />
                                     <span>Desactivar</span>
                                   </>
                                 )}
@@ -943,7 +958,7 @@ export default function AdminConfigView({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              <Pencil style={{ width: '11px', height: '11px' }} />
+                              <Pencil style={{ width: '11px', height: '11px' }} aria-hidden="true" />
                               <span>Configurar</span>
                             </Link>
                           </div>
@@ -962,6 +977,9 @@ export default function AdminConfigView({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
               <div style={{ position: 'relative', width: '360px', maxWidth: '100%' }}>
+                <label htmlFor="admin-tib-catalog-search" className="visually-hidden">
+                  Buscar consignatarios en el catálogo TIB
+                </label>
                 {isLoadingTibCatalog ? (
                   <div
                     aria-hidden="true"
@@ -983,6 +1001,7 @@ export default function AdminConfigView({
                   <Search style={{ width: '14px', height: '14px', color: '#9ca3af', position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} aria-hidden="true" />
                 )}
                 <input
+                  id="admin-tib-catalog-search"
                   type="text"
                   value={tibCatalogSearch}
                   onChange={(e) => {
@@ -1055,18 +1074,24 @@ export default function AdminConfigView({
                 }
               />
 
-              <div style={{ overflowX: 'auto' }}>
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Tabla del catálogo de consignatarios TIB"
+                className="amex-table-scroll"
+              >
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                <caption className="visually-hidden">Catálogo de consignatarios TIB</caption>
                 <thead>
                   <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '1px solid #e5e7eb' }}>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Consignatario (Nombre en TIB)</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>ID TIB</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>Total Paquetes</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>En Bodega</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>En Tránsito</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>Entregados</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Último WR</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'right' }}>Acción</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Consignatario (Nombre en TIB)</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>ID TIB</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>Total Paquetes</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>En Bodega</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>En Tránsito</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center' }}>Entregados</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Último WR</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'right' }}>Acción</th>
                   </tr>
                 </thead>
                 <tbody style={{ opacity: isLoadingTibCatalog && tibCatalogList.length > 0 ? 0.55 : 1, transition: 'opacity 0.2s ease' }}>
@@ -1075,7 +1100,7 @@ export default function AdminConfigView({
                   ) : tibCatalogList.length === 0 ? (
                     <tr>
                       <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
-                        <Package style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} />
+                        <Package style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} aria-hidden="true" />
                         <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                           {tibCatalogSearch.trim()
                             ? `No hay consignatarios que coincidan con "${tibCatalogSearch.trim()}"`

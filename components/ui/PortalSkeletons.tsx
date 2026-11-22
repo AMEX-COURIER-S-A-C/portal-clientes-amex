@@ -560,7 +560,13 @@ export function ConfigurarClientePageSkeleton() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/logo-amex-clean.png" alt="AMEX Courier" style={{ height: '30px', objectFit: 'contain' }} />
+          <img
+            src="/images/logo-amex-clean.png"
+            alt="AMEX Courier"
+            width={770}
+            height={196}
+            style={{ height: '30px', width: 'auto', objectFit: 'contain' }}
+          />
           <SkeletonBlock width={140} height={16} radius={4} dark />
         </div>
         <SkeletonBlock width={210} height={32} radius={6} dark />
@@ -645,6 +651,8 @@ export function PortalEntryShellSkeleton({ pathname }: { pathname?: string | nul
             <img
               src="/images/logo-amex-clean.png"
               alt="AMEX Courier"
+              width={770}
+              height={196}
               style={{ height: '28px', width: 'auto', objectFit: 'contain' }}
             />
             <span

@@ -7,6 +7,7 @@ import { supabasePortal } from '@/lib/supabase/portal-client';
 import { authFetch } from '@/lib/portal/authFetch';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { cleanExactString } from '@/lib/portal/keywords';
+import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
 import { ConfigurarClientePageSkeleton } from '@/components/ui/PortalSkeletons';
 import { ToastBanner, useToastNotice } from '@/components/ui/ToastBanner';
@@ -281,11 +282,20 @@ export default function ConfigurarClientePage() {
 
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: '#f1f5f9', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}>
-      
+      <a href="#main-content" className="skip-link">
+        Saltar al contenido principal
+      </a>
+
       {/* 1. Header Superior */}
       <header style={{ backgroundColor: '#111827', borderBottom: '1px solid #1f2937', color: '#ffffff', padding: '10px 16px', minHeight: '62px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', position: 'sticky', top: 0, zIndex: 40 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', minWidth: 0 }}>
-          <img src="/images/logo-amex-clean.png" alt="AMEX Courier" style={{ height: '30px', objectFit: 'contain' }} />
+          <img
+            src="/images/logo-amex-clean.png"
+            alt="AMEX Courier"
+            width={770}
+            height={196}
+            style={{ height: '30px', width: 'auto', objectFit: 'contain' }}
+          />
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '15px', fontWeight: 800, letterSpacing: '-0.2px', color: '#f3f4f6' }}>
               Portal de Clientes
@@ -313,19 +323,19 @@ export default function ConfigurarClientePage() {
             transition: 'all 0.15s ease',
           }}
         >
-          <ArrowLeft style={{ width: '14px', height: '14px' }} />
+          <ArrowLeft style={{ width: '14px', height: '14px' }} aria-hidden="true" />
           <span>Volver al Directorio de Clientes</span>
         </Link>
       </header>
 
       {/* 2. Contenedor Principal */}
-      <main style={{ maxWidth: '960px', width: '100%', margin: '0 auto', padding: '32px 20px', flex: 1, display: 'flex', flexDirection: 'column', gap: '22px' }}>
+      <main id="main-content" style={{ maxWidth: '960px', width: '100%', margin: '0 auto', padding: '32px 20px', flex: 1, display: 'flex', flexDirection: 'column', gap: '22px' }}>
         
         {/* Banner de Título */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
           <div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#e0f2fe', color: '#0369a1', padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>
-              <Settings style={{ width: '13px', height: '13px' }} />
+              <Settings style={{ width: '13px', height: '13px' }} aria-hidden="true" />
               <span>Configuración Exclusiva</span>
             </div>
             <h1 style={{ fontSize: '24px', fontWeight: 900, color: '#0f172a', margin: 0 }}>
@@ -338,7 +348,7 @@ export default function ConfigurarClientePage() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 16px', display: 'flex', alignItems: 'center', gap: '10px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-              <Package style={{ width: '20px', height: '20px', color: '#0284c7' }} />
+              <Package style={{ width: '20px', height: '20px', color: '#0284c7' }} aria-hidden="true" />
               <div>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Paquetes en Cuenta</div>
                 <div style={{ fontSize: '16px', fontWeight: 900, color: '#0f172a' }}>{paquetesVinculados} paquetes</div>
@@ -349,8 +359,8 @@ export default function ConfigurarClientePage() {
 
         {/* Error de carga inicial */}
         {loadErrorMessage && (
-          <div style={{ padding: '14px 18px', borderRadius: '10px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <AlertCircle style={{ width: '20px', height: '20px', flexShrink: 0, color: '#dc2626' }} />
+          <div role="alert" style={{ padding: '14px 18px', borderRadius: '10px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <AlertCircle style={{ width: '20px', height: '20px', flexShrink: 0, color: '#dc2626' }} aria-hidden="true" />
             <span>{loadErrorMessage}</span>
           </div>
         )}
@@ -362,7 +372,7 @@ export default function ConfigurarClientePage() {
           <div style={{ backgroundColor: '#f0f9ff', border: '1.5px solid #0284c7', borderRadius: '10px', padding: '20px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Tag style={{ width: '18px', height: '18px', color: '#0284c7' }} />
+                <Tag style={{ width: '18px', height: '18px', color: '#0284c7' }} aria-hidden="true" />
                 <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#0369a1', margin: 0 }}>
                   Consignatarios Exactos (Matching Oficial TIB)
                 </h3>
@@ -406,8 +416,9 @@ export default function ConfigurarClientePage() {
                       onClick={() => handleRemoveKeyword(i)}
                       style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}
                       title="Eliminar palabra clave"
+                      aria-label={`Eliminar palabra clave ${kw}`}
                     >
-                      <Trash2 style={{ width: '13px', height: '13px' }} />
+                      <Trash2 style={{ width: '13px', height: '13px' }} aria-hidden="true" />
                     </button>
                   </span>
                 ))
@@ -416,13 +427,14 @@ export default function ConfigurarClientePage() {
 
             {/* Selector Desplegable Inteligente de Consignatarios TIB (3,360) para Añadir al Matching */}
             <div ref={tibSearchRef} style={{ position: 'relative' }}>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#0c4a6e', marginBottom: '6px' }}>
+              <label htmlFor="cfg-tib-combobox" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#0c4a6e', marginBottom: '6px' }}>
                 Seleccionar del Catálogo Oficial TIB{tibTotal > 0 ? ` (${tibTotal.toLocaleString()} consignatarios)` : ''} para añadir:
               </label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {/* Buscador Integrado en Campo — Catálogo de Consignatarios */}
                 <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 0, display: 'flex', alignItems: 'center' }}>
                   <Users
+                    aria-hidden="true"
                     style={{
                       position: 'absolute',
                       left: '12px',
@@ -434,6 +446,7 @@ export default function ConfigurarClientePage() {
                     }}
                   />
                   <input
+                    id="cfg-tib-combobox"
                     ref={tibInputRef}
                     type="text"
                     role="combobox"
@@ -441,6 +454,8 @@ export default function ConfigurarClientePage() {
                     aria-autocomplete="list"
                     aria-label="Buscar consignatario para añadir"
                     autoComplete="off"
+                    spellCheck={false}
+                    autoCorrect="off"
                     value={tibQuery}
                     onFocus={() => setIsTibDropdownOpen(true)}
                     onClick={() => {
@@ -451,6 +466,7 @@ export default function ConfigurarClientePage() {
                       if (!isTibDropdownOpen) setIsTibDropdownOpen(true);
                     }}
                     onKeyDown={(e) => {
+                      if (isImeComposingEvent(e)) return;
                       if (e.key === 'Enter') {
                         e.preventDefault();
                       } else if (e.key === 'Escape') {
@@ -460,6 +476,7 @@ export default function ConfigurarClientePage() {
                       }
                     }}
                     placeholder="Buscar consignatario para añadir..."
+                    className="amex-input"
                     style={{
                       width: '100%',
                       height: '42px',
@@ -471,8 +488,6 @@ export default function ConfigurarClientePage() {
                       fontWeight: 500,
                       color: '#0f172a',
                       backgroundColor: '#ffffff',
-                      outline: 'none',
-                      transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
                       boxShadow: isTibDropdownOpen ? '0 0 0 3px rgba(37, 99, 235, 0.14)' : 'none',
                     }}
                   />
@@ -504,7 +519,7 @@ export default function ConfigurarClientePage() {
                         padding: 0,
                       }}
                     >
-                      <X style={{ width: '12px', height: '12px' }} />
+                      <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                     </button>
                   )}
 
@@ -539,6 +554,7 @@ export default function ConfigurarClientePage() {
                     }}
                   >
                     <ChevronDown
+                      aria-hidden="true"
                       style={{
                         width: '16px',
                         height: '16px',
@@ -730,9 +746,15 @@ export default function ConfigurarClientePage() {
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', maxWidth: '100%' }}>
                   <input
                     type="text"
+                    aria-label="Escribir consignatario exacto manualmente"
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="none"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
                     placeholder="O escribe texto manual..."
+                    className="amex-input"
                     style={{
                       width: '210px',
                       maxWidth: '100%',
@@ -742,10 +764,10 @@ export default function ConfigurarClientePage() {
                       borderRadius: '6px',
                       border: '1px solid #cbd5e1',
                       fontSize: '12px',
-                      outline: 'none',
                       backgroundColor: '#ffffff',
                     }}
                     onKeyDown={(e) => {
+                      if (isImeComposingEvent(e)) return;
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         handleAddKeywordExact(keywordInput);
@@ -772,7 +794,7 @@ export default function ConfigurarClientePage() {
                       gap: '4px',
                     }}
                   >
-                    <Plus style={{ width: '14px', height: '14px' }} />
+                    <Plus style={{ width: '14px', height: '14px' }} aria-hidden="true" />
                     <span>Agregar exacto</span>
                   </button>
                 </div>
@@ -784,7 +806,7 @@ export default function ConfigurarClientePage() {
           <div style={{ backgroundColor: '#faf5ff', border: '1.5px solid #a855f7', borderRadius: '10px', padding: '18px 20px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Tag style={{ width: '17px', height: '17px', color: '#7c3aed' }} />
+                <Tag style={{ width: '17px', height: '17px', color: '#7c3aed' }} aria-hidden="true" />
                 <h3 style={{ fontSize: '14.5px', fontWeight: 800, color: '#5b21b6', margin: 0 }}>
                   Siglas / Prefijos de Agencia o Courier (Palabra Completa)
                 </h3>
@@ -826,8 +848,9 @@ export default function ConfigurarClientePage() {
                       onClick={() => handleRemoveGroupKeyword(idx)}
                       style={{ background: 'none', border: 'none', color: '#6b21a8', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}
                       title="Eliminar sigla de grupo"
+                      aria-label={`Eliminar sigla de grupo ${gk}`}
                     >
-                      <Trash2 style={{ width: '13px', height: '13px' }} />
+                      <Trash2 style={{ width: '13px', height: '13px' }} aria-hidden="true" />
                     </button>
                   </span>
                 ))
@@ -837,15 +860,22 @@ export default function ConfigurarClientePage() {
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <input
                 type="text"
+                aria-label="Escribir sigla o prefijo de agencia"
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 value={groupKeywordInput}
                 onChange={(e) => setGroupKeywordInput(e.target.value)}
                 onKeyDown={(e) => {
+                  if (isImeComposingEvent(e)) return;
                   if (e.key === 'Enter' || e.key === ',') {
                     e.preventDefault();
                     handleAddGroupKeyword(groupKeywordInput);
                   }
                 }}
                 placeholder="Ej: RUTA, AMC, MDS (mín. 3 letras)..."
+                className="amex-input"
                 style={{
                   flex: '1 1 220px',
                   height: '40px',
@@ -876,7 +906,7 @@ export default function ConfigurarClientePage() {
                   gap: '5px',
                 }}
               >
-                <Plus style={{ width: '14px', height: '14px' }} />
+                <Plus style={{ width: '14px', height: '14px' }} aria-hidden="true" />
                 <span>Agregar sigla</span>
               </button>
             </div>
@@ -905,9 +935,11 @@ export default function ConfigurarClientePage() {
                 id="cfg-nombre"
                 type="text"
                 required
+                autoComplete="name"
                 value={nombreCompleto}
                 onChange={(e) => setNombreCompleto(e.target.value)}
-                style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+                className="amex-input"
+                style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
               />
             </div>
 
@@ -944,7 +976,7 @@ export default function ConfigurarClientePage() {
                     boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                   }}
                 >
-                  <KeyRound style={{ width: '12px', height: '12px', color: '#ea580c' }} />
+                  <KeyRound style={{ width: '12px', height: '12px', color: '#ea580c' }} aria-hidden="true" />
                   <span>{isResending ? 'Enviando enlace...' : 'Enviar Enlace para Restablecer Contraseña'}</span>
                 </button>
               </div>
@@ -966,9 +998,9 @@ export default function ConfigurarClientePage() {
               <div>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: activo ? '#166534' : '#991b1b', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   {activo ? (
-                    <CheckCircle2 style={{ width: '16px', height: '16px', color: '#16a34a' }} />
+                    <CheckCircle2 style={{ width: '16px', height: '16px', color: '#16a34a' }} aria-hidden="true" />
                   ) : (
-                    <Ban style={{ width: '16px', height: '16px', color: '#dc2626' }} />
+                    <Ban style={{ width: '16px', height: '16px', color: '#dc2626' }} aria-hidden="true" />
                   )}
                   <span>{activo ? 'Cuenta Habilitada y Activa' : 'Cuenta Desactivada / Bloqueada'}</span>
                 </div>
@@ -992,7 +1024,7 @@ export default function ConfigurarClientePage() {
                   color: activo ? '#dc2626' : '#ffffff',
                   fontSize: '12px',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: isSuperadminEmail(email) ? 'not-allowed' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -1002,12 +1034,12 @@ export default function ConfigurarClientePage() {
               >
                 {activo ? (
                   <>
-                    <Ban style={{ width: '12px', height: '12px' }} />
+                    <Ban style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                     <span>Desactivar Cuenta</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 style={{ width: '12px', height: '12px' }} />
+                    <CheckCircle2 style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                     <span>Activar Cuenta</span>
                   </>
                 )}
@@ -1045,12 +1077,12 @@ export default function ConfigurarClientePage() {
             >
               {isSaving ? (
                 <>
-                  <div style={{ width: '16px', height: '16px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                  <div aria-hidden="true" style={{ width: '16px', height: '16px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
                   <span>Guardando y Consultando TIB...</span>
                 </>
               ) : (
                 <>
-                  <RefreshCw style={{ width: '15px', height: '15px' }} />
+                  <RefreshCw style={{ width: '15px', height: '15px' }} aria-hidden="true" />
                   <span>Guardar Cambios y Re-vincular TIB</span>
                 </>
               )}

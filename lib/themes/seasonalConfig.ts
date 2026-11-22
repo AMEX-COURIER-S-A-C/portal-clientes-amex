@@ -12,6 +12,9 @@
  */
 export type LoginSeasonTheme = 'default' | 'halloween';
 
+export type LoginBadgeIconKey = 'ghost' | 'plane';
+export type LoginPortalIconKey = 'sparkles' | 'shield';
+
 export const ACTIVE_LOGIN_THEME: LoginSeasonTheme = 'default';
 
 export interface LoginThemeTokens {
@@ -24,12 +27,12 @@ export interface LoginThemeTokens {
   badgeBackground: string;
   badgeBorder: string;
   badgeColor: string;
-  badgeIcon: string;
+  badgeIcon: LoginBadgeIconKey;
   badgeText: string;
   logoBoxBorder: string;
   logoDropShadow: string;
   portalLabelColor: string;
-  portalIcon: string;
+  portalIcon: LoginPortalIconKey;
   inputFocusBorder: string;
   inputFocusShadow: string;
   submitBtnBackground: string;
@@ -58,12 +61,12 @@ export function getLoginThemeTokens(
       badgeBackground: 'rgba(249, 115, 22, 0.15)',
       badgeBorder: '1px solid rgba(249, 115, 22, 0.42)',
       badgeColor: '#fb923c',
-      badgeIcon: 'fa-solid fa-ghost',
+      badgeIcon: 'ghost',
       badgeText: 'Edición Halloween',
       logoBoxBorder: '1px solid rgba(249, 115, 22, 0.32)',
       logoDropShadow: 'drop-shadow(0 4px 16px rgba(249, 115, 22, 0.32))',
       portalLabelColor: '#c084fc',
-      portalIcon: 'fa-solid fa-hat-wizard',
+      portalIcon: 'sparkles',
       inputFocusBorder: '#f97316',
       inputFocusShadow: '0 0 0 3px rgba(249, 115, 22, 0.18)',
       submitBtnBackground: 'linear-gradient(135deg, #ea580c 0%, #9333ea 100%)',
@@ -89,12 +92,12 @@ export function getLoginThemeTokens(
     badgeBackground: 'rgba(245, 158, 11, 0.14)',
     badgeBorder: '1px solid rgba(245, 158, 11, 0.38)',
     badgeColor: '#fbbf24',
-    badgeIcon: 'fa-solid fa-plane-departure',
+    badgeIcon: 'plane',
     badgeText: 'Casillero Postal Miami – Lima',
     logoBoxBorder: '1px solid rgba(245, 158, 11, 0.28)',
     logoDropShadow: 'drop-shadow(0 4px 16px rgba(245, 158, 11, 0.26))',
     portalLabelColor: '#fbbf24',
-    portalIcon: 'fa-solid fa-shield-halved',
+    portalIcon: 'shield',
     inputFocusBorder: '#f59e0b',
     inputFocusShadow: '0 0 0 3px rgba(245, 158, 11, 0.18)',
     submitBtnBackground: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',

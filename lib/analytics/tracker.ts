@@ -21,6 +21,10 @@ export interface TrackEventOptions {
   detalles?: Record<string, any>;
 }
 
+type PriorityRequestInit = RequestInit & {
+  priority?: 'low' | 'high' | 'auto';
+};
+
 export function trackPortalEvent(options: TrackEventOptions): void {
   if (typeof window === 'undefined') return;
   if (!options.usuario_email) return;
@@ -33,14 +37,17 @@ export function trackPortalEvent(options: TrackEventOptions): void {
     detalles: options.detalles || {},
   });
 
-  // Envío asíncrono autenticado con keepalive y captura silenciosa de errores
+  // Envío asíncrono autenticado con keepalive, prioridad baja y captura silenciosa de errores
   try {
-    authFetch('/api/telemetria/evento', {
+    const requestInit: PriorityRequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
       keepalive: true,
-    }).catch(() => {
+      priority: 'low',
+    };
+
+    authFetch('/api/telemetria/evento', requestInit).catch(() => {
       // Silenciar completamente para jamás afectar la interacción del usuario
     });
   } catch (_) {

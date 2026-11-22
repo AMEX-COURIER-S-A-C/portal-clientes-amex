@@ -37,7 +37,7 @@ export function sortClientsByTotalPackages<
     return clients;
   }
 
-  return [...clients].sort((a, b) => {
+  return clients.toSorted((a, b) => {
     const aVal = getEffectivePackageSortValue(a, isSuperadminFn);
     const bVal = getEffectivePackageSortValue(b, isSuperadminFn);
     return sortOrder === 'desc' ? bVal - aVal : aVal - bVal;

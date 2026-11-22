@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { authFetch } from '@/lib/portal/authFetch';
 import { AnaliticasPageSkeleton, AuditTimelineSkeleton } from '@/components/ui/PortalSkeletons';
+import NativeModalDialog from '@/components/ui/NativeModalDialog';
 import TablePaginationBar from '@/components/ui/TablePaginationBar';
 import InternalAuditSection, { InternalAuditData } from '@/components/analytics/InternalAuditSection';
 import {
@@ -328,7 +329,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
   // Clientes filtrados y ordenados
   const filteredClients = useMemo(() => {
     if (!data?.clientes) return [];
-    let list = [...data.clientes];
+    let list = data.clientes;
 
     // Filtro por texto
     if (searchFilter.trim()) {
@@ -349,7 +350,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
     }
 
     // Ordenamiento
-    list.sort((a, b) => {
+    return list.toSorted((a, b) => {
       let valA: any = a[sortField];
       let valB: any = b[sortField];
       if (sortField === ('total_interacciones' as any) || sortField === 'total_eventos') {
@@ -366,8 +367,6 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
       if (valA && !valB) return -1;
       return 0;
     });
-
-    return list;
   }, [data?.clientes, searchFilter, activityStatusFilter, sortField, sortAsc]);
 
   // Exportar resumen a CSV
@@ -451,7 +450,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
   const topClienteActivo = useMemo(() => {
     const candidates = (data?.clientes || []).filter(c => c.total_eventos > 0);
     if (candidates.length === 0) return null;
-    const sorted = [...candidates].sort((a, b) => b.total_eventos - a.total_eventos);
+    const sorted = candidates.toSorted((a, b) => b.total_eventos - a.total_eventos);
     const activeName = data?.resumen_kpis?.cliente_mas_activo;
     if (activeName && activeName !== 'Sin datos') {
       const exactMatch = sorted.find(c => c.nombre_completo === activeName);
@@ -460,10 +459,36 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
     return sorted[0];
   }, [data?.clientes, data?.resumen_kpis?.cliente_mas_activo]);
 
-  const horasPico = [...horas]
+  const horasPico = horas
     .filter(h => h.cantidad > 0)
-    .sort((a, b) => b.cantidad - a.cantidad)
+    .toSorted((a, b) => b.cantidad - a.cantidad)
     .slice(0, 3);
+
+  const getAriaSort = (field: keyof ClienteAnalitica): 'ascending' | 'descending' | 'none' => {
+    if (field === 'total_interacciones') {
+      if (sortField === 'total_interacciones' || sortField === 'total_eventos') {
+        return sortAsc ? 'ascending' : 'descending';
+      }
+      return 'none';
+    }
+    return sortField === field ? (sortAsc ? 'ascending' : 'descending') : 'none';
+  };
+
+  const sortHeaderButtonStyle = (align: 'left' | 'center'): React.CSSProperties => ({
+    background: 'none',
+    border: 'none',
+    width: '100%',
+    padding: align === 'left' ? '12px 14px' : '12px 10px',
+    font: 'inherit',
+    color: 'inherit',
+    textTransform: 'inherit',
+    letterSpacing: 'inherit',
+    cursor: 'pointer',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: align === 'left' ? 'flex-start' : 'center',
+    gap: align === 'left' ? '4px' : '3px',
+  });
 
   if (isLoading && !data) {
     return <AnaliticasPageSkeleton />;
@@ -1413,7 +1438,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
       </div>
 
       {/* 6. Comportamiento de Uso */}
-      <div>
+      <div className="amex-content-auto">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h3 style={sectionTitleStyle}>Comportamiento de Uso</h3>
@@ -1502,7 +1527,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
       </div>
 
       {/* 7. Tabla de Directorio Completo de Clientes y Auditoría de Uso */}
-      <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', overflow: 'hidden' }}>
+      <div className="amex-content-auto" style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', overflow: 'hidden' }}>
         
         {/* Cabecera de la Tabla y Filtros */}
         <div style={{ padding: '18px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
@@ -1518,21 +1543,25 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
             {/* Buscador de cliente */}
             <div style={{ position: 'relative', width: '240px', maxWidth: '100%' }}>
-              <Search style={{ width: '14px', height: '14px', color: '#94a3b8', position: 'absolute', left: '10px', top: '10px' }} />
+              <label htmlFor="analytics-client-search" className="visually-hidden">
+                Buscar por cliente o correo
+              </label>
+              <Search aria-hidden="true" style={{ width: '14px', height: '14px', color: '#94a3b8', position: 'absolute', left: '10px', top: '10px', pointerEvents: 'none' }} />
               <input
+                id="analytics-client-search"
                 type="text"
                 placeholder="Buscar por cliente o correo..."
                 value={searchFilter}
                 onChange={e => setSearchFilter(e.target.value)}
+                className="amex-input"
                 style={{
                   width: '100%',
                   height: '34px',
                   paddingLeft: '32px',
-                  paddingRight: '10px',
+                  paddingRight: searchFilter ? '28px' : '10px',
                   borderRadius: '6px',
                   border: '1px solid #cbd5e1',
                   fontSize: '12px',
-                  outline: 'none',
                   backgroundColor: '#ffffff',
                 }}
               />
@@ -1540,6 +1569,7 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
                 <button
                   type="button"
                   onClick={() => setSearchFilter('')}
+                  aria-label="Limpiar búsqueda de clientes"
                   style={{ position: 'absolute', right: '8px', top: '9px', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
                 >
                   <X style={{ width: '13px', height: '13px' }} />
@@ -1548,81 +1578,137 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
             </div>
 
             {/* Filtro de estado de actividad */}
-            <select
-              value={activityStatusFilter}
-              onChange={e => setActivityStatusFilter(e.target.value as any)}
-              style={{
-                height: '34px',
-                padding: '0 10px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                fontSize: '12px',
-                color: '#334155',
-                backgroundColor: '#ffffff',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="all">Todas las cuentas</option>
-              <option value="active">Con actividad ({data?.clientes?.filter(c => c.total_eventos > 0).length || 0})</option>
-              <option value="inactive">Sin actividad reciente ({data?.clientes?.filter(c => c.total_eventos === 0).length || 0})</option>
-            </select>
+            <div style={{ position: 'relative' }}>
+              <label htmlFor="analytics-activity-filter" className="visually-hidden">
+                Filtrar cuentas por actividad
+              </label>
+              <select
+                id="analytics-activity-filter"
+                value={activityStatusFilter}
+                onChange={e => setActivityStatusFilter(e.target.value as any)}
+                className="amex-input"
+                style={{
+                  height: '34px',
+                  padding: '0 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '12px',
+                  color: '#334155',
+                  backgroundColor: '#ffffff',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value="all">Todas las cuentas</option>
+                <option value="active">Con actividad ({data?.clientes?.filter(c => c.total_eventos > 0).length || 0})</option>
+                <option value="inactive">Sin actividad reciente ({data?.clientes?.filter(c => c.total_eventos === 0).length || 0})</option>
+              </select>
+            </div>
           </div>
         </div>
 
         {/* Tabla Responsiva */}
-        <div style={{ overflowX: 'auto', width: '100%' }}>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Tabla de actividad de clientes"
+          className="amex-table-scroll"
+          style={{ overflowX: 'auto', width: '100%' }}
+        >
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
+            <caption className="visually-hidden">Actividad y métricas de clientes en el portal</caption>
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                <th style={{ padding: '12px 16px' }}>Cliente</th>
-                <th style={{ padding: '12px 14px', cursor: 'pointer' }} onClick={() => { setSortField('ultimo_login'); setSortAsc(!sortAsc); }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <th scope="col" style={{ padding: '12px 16px' }}>Cliente</th>
+                <th scope="col" aria-sort={getAriaSort('ultimo_login')} style={{ padding: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('ultimo_login'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('left')}
+                  >
                     <span>Último Login</span>
-                    {sortField === 'ultimo_login' && <span>{sortAsc ? '↑' : '↓'}</span>}
-                  </div>
+                    {sortField === 'ultimo_login' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
-                <th style={{ padding: '12px 14px', cursor: 'pointer' }} onClick={() => { setSortField('ultima_actividad'); setSortAsc(!sortAsc); }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <th scope="col" aria-sort={getAriaSort('ultima_actividad')} style={{ padding: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('ultima_actividad'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('left')}
+                  >
                     <span>Última Actividad</span>
-                    {sortField === 'ultima_actividad' && <span>{sortAsc ? '↑' : '↓'}</span>}
-                  </div>
+                    {sortField === 'ultima_actividad' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
-                <th style={{ padding: '12px 10px', textAlign: 'center', cursor: 'pointer' }} onClick={() => { setSortField('logins'); setSortAsc(!sortAsc); }} title={`Inicios de sesión acumulados en los últimos ${days} días`}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                <th scope="col" aria-sort={getAriaSort('logins')} style={{ padding: 0, textAlign: 'center' }} title={`Inicios de sesión acumulados en los últimos ${days} días`}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('logins'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('center')}
+                  >
                     <span>Logins ({days} d)</span>
-                    {sortField === 'logins' && <span>{sortAsc ? '↑' : '↓'}</span>}
-                  </div>
+                    {sortField === 'logins' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
-                <th style={{ padding: '12px 10px', textAlign: 'center', cursor: 'pointer' }} onClick={() => { setSortField('busquedas'); setSortAsc(!sortAsc); }}>
-                  Búsquedas
+                <th scope="col" aria-sort={getAriaSort('busquedas')} style={{ padding: 0, textAlign: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('busquedas'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('center')}
+                  >
+                    <span>Búsquedas</span>
+                    {sortField === 'busquedas' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
-                <th style={{ padding: '12px 10px', textAlign: 'center', cursor: 'pointer' }} onClick={() => { setSortField('fotos_vistas'); setSortAsc(!sortAsc); }}>
-                  Fotos
+                <th scope="col" aria-sort={getAriaSort('fotos_vistas')} style={{ padding: 0, textAlign: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('fotos_vistas'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('center')}
+                  >
+                    <span>Fotos</span>
+                    {sortField === 'fotos_vistas' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
-                <th style={{ padding: '12px 10px', textAlign: 'center', cursor: 'pointer' }} onClick={() => { setSortField('descargas_excel'); setSortAsc(!sortAsc); }}>
-                  Excels
+                <th scope="col" aria-sort={getAriaSort('descargas_excel')} style={{ padding: 0, textAlign: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('descargas_excel'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('center')}
+                  >
+                    <span>Excels</span>
+                    {sortField === 'descargas_excel' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
-                <th style={{ padding: '12px 10px', textAlign: 'center', cursor: 'pointer' }} onClick={() => { setSortField('correos_enviados'); setSortAsc(!sortAsc); }} title="Correos automáticos enviados por el sistema; no cuentan como actividad del cliente">
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                <th scope="col" aria-sort={getAriaSort('correos_enviados')} style={{ padding: 0, textAlign: 'center' }} title="Correos automáticos enviados por el sistema; no cuentan como actividad del cliente">
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('correos_enviados'); setSortAsc(!sortAsc); }}
+                    style={sortHeaderButtonStyle('center')}
+                  >
                     <span>Correos Auto.</span>
-                    {sortField === 'correos_enviados' && <span>{sortAsc ? '↑' : '↓'}</span>}
-                  </div>
+                    {sortField === 'correos_enviados' && <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>}
+                  </button>
                 </th>
                 <th
-                  style={{ padding: '12px 16px', minWidth: '170px', cursor: 'pointer' }}
-                  onClick={() => { setSortField('total_interacciones' as any); setSortAsc(!sortAsc); }}
+                  scope="col"
+                  aria-sort={getAriaSort('total_interacciones')}
+                  style={{ padding: 0, minWidth: '170px' }}
                   title="Nivel de interacción combinada (acciones del cliente en el portal + correos automáticos notificados)"
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSortField('total_interacciones' as any); setSortAsc(!sortAsc); }}
+                    style={{ ...sortHeaderButtonStyle('left'), padding: '12px 16px' }}
+                  >
                     <span>Nivel Actividad</span>
                     {(sortField === ('total_interacciones' as any) || sortField === 'total_eventos') && (
-                      <span>{sortAsc ? '↑' : '↓'}</span>
+                      <span aria-hidden="true">{sortAsc ? '↑' : '↓'}</span>
                     )}
-                  </div>
+                  </button>
                 </th>
-                <th style={{ padding: '12px 14px' }}>Dispositivo</th>
-                <th style={{ padding: '12px 14px', textAlign: 'center' }}>Paquetes</th>
-                <th style={{ padding: '12px 16px', textAlign: 'center' }}>Auditoría</th>
+                <th scope="col" style={{ padding: '12px 14px' }}>Dispositivo</th>
+                <th scope="col" style={{ padding: '12px 14px', textAlign: 'center' }}>Paquetes</th>
+                <th scope="col" style={{ padding: '12px 16px', textAlign: 'center' }}>Auditoría</th>
               </tr>
             </thead>
             <tbody>
@@ -1886,43 +1972,32 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
           </table>
         </div>
       </div>
+        </>
+      )}
 
       {/* 5. Modal / Drawer de Historial Detallado del Cliente */}
-      {selectedClientForAudit && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.6)',
-            backdropFilter: 'blur(3px)',
-            zIndex: 100,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-          onClick={() => setSelectedClientForAudit(null)}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              maxWidth: '720px',
-              width: '100%',
-              maxHeight: '90dvh',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-              overflow: 'hidden',
-            }}
-            onClick={e => e.stopPropagation()}
-          >
+      <NativeModalDialog
+        open={Boolean(selectedClientForAudit)}
+        onClose={() => setSelectedClientForAudit(null)}
+        ariaLabelledBy="client-audit-modal-title"
+        maxWidth="720px"
+        padding="0"
+        backgroundColor="#ffffff"
+        borderRadius="14px"
+        panelStyle={{
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90dvh',
+        }}
+      >
+        {selectedClientForAudit && (
+          <>
             {/* Modal Header */}
             <div style={{ padding: '16px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', backgroundColor: '#f8fafc' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Activity style={{ width: '18px', height: '18px', color: '#ff5722', flexShrink: 0 }} />
-                  <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
+                  <h3 id="client-audit-modal-title" style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
                     Historial de Actividad y Auditoría
                   </h3>
                 </div>
@@ -1956,8 +2031,10 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
             {/* Filtros del historial */}
             <div style={{ padding: '12px 18px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#ffffff', display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', flex: '1 1 160px', minWidth: 0 }}>
-                <label style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.3px' }}>Tipo de evento</label>
+                <label htmlFor="audit-modal-event-type" style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.3px' }}>Tipo de evento</label>
                 <select
+                  id="audit-modal-event-type"
+                  className="amex-input"
                   value={auditEventType}
                   onChange={e => setAuditEventType(e.target.value)}
                   style={{ width: '100%', minHeight: '38px', padding: '6px 10px', fontSize: '12px', border: '1px solid #cbd5e1', borderRadius: '6px', color: '#0f172a', backgroundColor: '#ffffff', cursor: 'pointer' }}
@@ -1974,9 +2051,11 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', flex: '1 1 135px', minWidth: 0 }}>
-                <label style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.3px' }}>Desde</label>
+                <label htmlFor="audit-modal-from" style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.3px' }}>Desde</label>
                 <input
+                  id="audit-modal-from"
                   type="date"
+                  className="amex-input"
                   value={auditFrom}
                   max={auditTo || undefined}
                   onChange={e => setAuditFrom(e.target.value)}
@@ -1985,9 +2064,11 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', flex: '1 1 135px', minWidth: 0 }}>
-                <label style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.3px' }}>Hasta</label>
+                <label htmlFor="audit-modal-to" style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.3px' }}>Hasta</label>
                 <input
+                  id="audit-modal-to"
                   type="date"
+                  className="amex-input"
                   value={auditTo}
                   min={auditFrom || undefined}
                   onChange={e => setAuditTo(e.target.value)}
@@ -2212,11 +2293,9 @@ export default function AnalyticsDashboard({ adminEmail, onBackToWarehouse }: An
                 </button>
               }
             />
-          </div>
-        </div>
-      )}
-        </>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
 
     </div>
   );

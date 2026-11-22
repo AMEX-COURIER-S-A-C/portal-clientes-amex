@@ -249,7 +249,7 @@ export default function InternalAuditSection({ data, days }: InternalAuditSectio
       </div>
 
       {/* Tabla Resumen por Trabajador */}
-      <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '18px 20px' }}>
+      <div className="amex-content-auto" style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '18px 20px' }}>
         <div style={{ marginBottom: '12px' }}>
           <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>Actividad por Trabajador</h2>
           <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
@@ -257,18 +257,25 @@ export default function InternalAuditSection({ data, days }: InternalAuditSectio
           </p>
         </div>
 
-        <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Tabla de actividad por trabajador interno"
+          className="amex-table-scroll"
+          style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}
+        >
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+            <caption className="visually-hidden">Actividad acumulada por trabajador del equipo interno</caption>
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e5e7eb' }}>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569' }}>Trabajador</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569' }}>Estado / Excel</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Logins</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Búsquedas</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Fotos</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Excel</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569' }}>Última Actividad</th>
-                <th style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'right' }}>Auditoría</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569' }}>Trabajador</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569' }}>Estado / Excel</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Logins</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Búsquedas</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Fotos</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>Excel</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569' }}>Última Actividad</th>
+                <th scope="col" style={{ padding: '11px 12px', fontWeight: 700, color: '#475569', textAlign: 'right' }}>Auditoría</th>
               </tr>
             </thead>
             <tbody>
@@ -344,7 +351,7 @@ export default function InternalAuditSection({ data, days }: InternalAuditSectio
       </div>
 
       {/* Bitácora Detallada */}
-      <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '18px 20px' }}>
+      <div className="amex-content-auto" style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '18px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
           <div>
             <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>Bitácora de Acciones del Equipo</h2>
@@ -355,8 +362,12 @@ export default function InternalAuditSection({ data, days }: InternalAuditSectio
 
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ position: 'relative', width: '220px' }}>
-              <Search style={{ width: '13px', height: '13px', color: '#94a3b8', position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+              <label htmlFor="internal-audit-log-search" className="visually-hidden">
+                Buscar en la bitácora del equipo interno
+              </label>
+              <Search aria-hidden="true" style={{ width: '13px', height: '13px', color: '#94a3b8', position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
               <input
+                id="internal-audit-log-search"
                 type="text"
                 value={logSearch}
                 onChange={(e) => setLogSearch(e.target.value)}
@@ -365,37 +376,51 @@ export default function InternalAuditSection({ data, days }: InternalAuditSectio
                 style={{ width: '100%', height: '34px', paddingLeft: '28px', paddingRight: logSearch ? '26px' : '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
               />
               {logSearch && (
-                <button type="button" onClick={() => setLogSearch('')} style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0, display: 'inline-flex' }}>
+                <button type="button" onClick={() => setLogSearch('')} aria-label="Limpiar búsqueda de bitácora" style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0, display: 'inline-flex' }}>
                   <X style={{ width: '13px', height: '13px' }} />
                 </button>
               )}
             </div>
 
-            <select
-              value={selectedUsername}
-              onChange={(e) => setSelectedUsername(e.target.value)}
-              style={{ height: '34px', padding: '0 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', color: '#334155', backgroundColor: '#ffffff' }}
-            >
-              <option value="ALL">Todos los trabajadores</option>
-              {trabajadores.map((t) => (
-                <option key={t.id} value={t.username}>
-                  {t.nombre_completo} (@{t.username})
-                </option>
-              ))}
-            </select>
+            <div style={{ position: 'relative' }}>
+              <label htmlFor="internal-audit-worker-filter" className="visually-hidden">
+                Filtrar bitácora por trabajador
+              </label>
+              <select
+                id="internal-audit-worker-filter"
+                value={selectedUsername}
+                onChange={(e) => setSelectedUsername(e.target.value)}
+                className="amex-input"
+                style={{ height: '34px', padding: '0 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', color: '#334155', backgroundColor: '#ffffff' }}
+              >
+                <option value="ALL">Todos los trabajadores</option>
+                {trabajadores.map((t) => (
+                  <option key={t.id} value={t.username}>
+                    {t.nombre_completo} (@{t.username})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              value={selectedEventType}
-              onChange={(e) => setSelectedEventType(e.target.value)}
-              style={{ height: '34px', padding: '0 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', color: '#334155', backgroundColor: '#ffffff' }}
-            >
-              <option value="ALL">Todas las acciones</option>
-              <option value="LOGIN_EXITOSO">Inicios de sesión</option>
-              <option value="BUSQUEDA_INVENTARIO">Búsquedas WR</option>
-              <option value="FILTRO_ESTADO">Filtros de estado</option>
-              <option value="VER_FOTO_ALMACEN">Fotos consultadas</option>
-              <option value="EXPORTAR_EXCEL">Exportaciones Excel</option>
-            </select>
+            <div style={{ position: 'relative' }}>
+              <label htmlFor="internal-audit-event-filter" className="visually-hidden">
+                Filtrar bitácora por tipo de acción
+              </label>
+              <select
+                id="internal-audit-event-filter"
+                value={selectedEventType}
+                onChange={(e) => setSelectedEventType(e.target.value)}
+                className="amex-input"
+                style={{ height: '34px', padding: '0 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', color: '#334155', backgroundColor: '#ffffff' }}
+              >
+                <option value="ALL">Todas las acciones</option>
+                <option value="LOGIN_EXITOSO">Inicios de sesión</option>
+                <option value="BUSQUEDA_INVENTARIO">Búsquedas WR</option>
+                <option value="FILTRO_ESTADO">Filtros de estado</option>
+                <option value="VER_FOTO_ALMACEN">Fotos consultadas</option>
+                <option value="EXPORTAR_EXCEL">Exportaciones Excel</option>
+              </select>
+            </div>
 
             {(selectedUsername !== 'ALL' || selectedEventType !== 'ALL' || logSearch) && (
               <button
@@ -414,15 +439,22 @@ export default function InternalAuditSection({ data, days }: InternalAuditSectio
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Bitácora de acciones del equipo interno"
+          className="amex-table-scroll"
+          style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}
+        >
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+            <caption className="visually-hidden">Bitácora cronológica de acciones del equipo interno</caption>
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e5e7eb' }}>
-                <th style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Fecha / Hora (Lima)</th>
-                <th style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Trabajador</th>
-                <th style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Acción</th>
-                <th style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Detalle</th>
-                <th style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Dispositivo</th>
+                <th scope="col" style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Fecha / Hora (Lima)</th>
+                <th scope="col" style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Trabajador</th>
+                <th scope="col" style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Acción</th>
+                <th scope="col" style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Detalle</th>
+                <th scope="col" style={{ padding: '10px 12px', fontWeight: 700, color: '#475569' }}>Dispositivo</th>
               </tr>
             </thead>
             <tbody>

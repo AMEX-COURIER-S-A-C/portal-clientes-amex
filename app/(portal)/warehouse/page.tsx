@@ -160,10 +160,6 @@ export default function WarehousePage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedPhoto(null);
-        setOpeningPhotoIndex(null);
-        setPhotoOpenError(null);
-        setFallbackPhotoUrl(null);
         setIsConsignatarioFilterOpen(false);
       }
     };
@@ -456,9 +452,48 @@ export default function WarehousePage() {
     const popup = window.open('', '_blank');
     if (popup) {
       try {
-        popup.document.title = `Cargando foto ${wr} — AMEX Courier`;
-        popup.document.body.innerHTML =
-          '<div style="font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;min-height:100dvh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center;"><div><p style="font-size:16px;font-weight:700;margin:0 0 6px;">Cargando foto original...</p><p style="font-size:13px;color:#94a3b8;margin:0;">Un momento por favor</p></div></div>';
+        const doc = popup.document;
+        doc.title = `Cargando foto ${wr} — AMEX Courier`;
+        if (doc.body) {
+          doc.body.style.margin = '0';
+
+          const wrapper = doc.createElement('div');
+          Object.assign(wrapper.style, {
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            backgroundColor: '#0f172a',
+            color: '#f8fafc',
+            minHeight: '100dvh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            margin: '0',
+            padding: '24px',
+            textAlign: 'center',
+            boxSizing: 'border-box',
+          });
+
+          const content = doc.createElement('div');
+
+          const heading = doc.createElement('p');
+          heading.textContent = 'Cargando foto original...';
+          Object.assign(heading.style, {
+            fontSize: '16px',
+            fontWeight: '700',
+            margin: '0 0 6px',
+          });
+
+          const subtext = doc.createElement('p');
+          subtext.textContent = 'Un momento por favor';
+          Object.assign(subtext.style, {
+            fontSize: '13px',
+            color: '#94a3b8',
+            margin: '0',
+          });
+
+          content.append(heading, subtext);
+          wrapper.append(content);
+          doc.body.replaceChildren(wrapper);
+        }
       } catch {
         // Ignorar si un WebView bloquea acceso al documento en blanco
       }
@@ -760,16 +795,14 @@ export default function WarehousePage() {
         onShowErrorToast={(msg) => showToast('error', msg)}
       />
 
-      {selectedPhoto && (
-        <PhotoLightboxModal
-          selectedPhoto={selectedPhoto}
-          openingPhotoIndex={openingPhotoIndex}
-          photoOpenError={photoOpenError}
-          fallbackPhotoUrl={fallbackPhotoUrl}
-          onClose={closePhotoModal}
-          onOpenOriginalPhoto={handleOpenOriginalPhoto}
-        />
-      )}
+      <PhotoLightboxModal
+        selectedPhoto={selectedPhoto}
+        openingPhotoIndex={openingPhotoIndex}
+        photoOpenError={photoOpenError}
+        fallbackPhotoUrl={fallbackPhotoUrl}
+        onClose={closePhotoModal}
+        onOpenOriginalPhoto={handleOpenOriginalPhoto}
+      />
     </>
   );
 }

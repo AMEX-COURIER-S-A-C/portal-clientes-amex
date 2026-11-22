@@ -1,7 +1,21 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  AlertCircle,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Ghost,
+  Loader2,
+  Lock,
+  Mail,
+  Plane,
+  ShieldCheck,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react';
 import { supabasePortal } from '@/lib/supabase/portal-client';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
 import { resolveLoginIdentifier } from '@/lib/portal/roles';
@@ -12,6 +26,8 @@ import { AviationLogisticsBackdrop } from '@/components/themes/AviationLogistics
 export default function ClienteLoginPage() {
   const router = useRouter();
   const theme = getLoginThemeTokens();
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // Estados de autenticación
   const [email, setEmail] = useState('');
@@ -53,10 +69,23 @@ export default function ClienteLoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading || isTransitioningIn) return;
+
+    const rawInput = email.trim();
+    if (!rawInput) {
+      setErrorMessage('Ingresa tu correo electrónico o nombre de usuario.');
+      emailInputRef.current?.focus();
+      return;
+    }
+
+    if (!password) {
+      setErrorMessage('Ingresa tu contraseña.');
+      passwordInputRef.current?.focus();
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage(null);
 
-    const rawInput = email.trim();
     const resolved = resolveLoginIdentifier(rawInput);
     const cleanEmail = resolved.authEmail;
 
@@ -177,7 +206,7 @@ export default function ClienteLoginPage() {
   // ==================== CORTINA DE ENTRADA AL INICIAR SESIÓN ====================
   if (isTransitioningIn) {
     return (
-      <div
+      <main
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -202,8 +231,17 @@ export default function ClienteLoginPage() {
             0% { transform: translateX(-100%); }
             100% { transform: translateX(250%); }
           }
+          @media (prefers-reduced-motion: reduce) {
+            .amex-entry-card,
+            .amex-progress-bar,
+            .amex-spin-icon {
+              animation: none !important;
+            }
+          }
         `}</style>
         <div
+          className="amex-entry-card"
+          role="status"
           style={{
             position: 'relative',
             zIndex: 2,
@@ -237,12 +275,19 @@ export default function ClienteLoginPage() {
             <img
               src="/images/logo-amex-clean.png"
               alt="AMEX Courier"
+              width={770}
+              height={196}
               style={{ height: 40, width: 'auto', objectFit: 'contain', filter: theme.logoDropShadow }}
             />
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6 }}>
-            <i className="fa-solid fa-circle-notch fa-spin" style={{ color: theme.spinnerColor, fontSize: 15 }} />
+            <Loader2
+              size={16}
+              aria-hidden="true"
+              className="amex-spin-icon"
+              style={{ color: theme.spinnerColor, animation: 'spin 0.8s linear infinite', flexShrink: 0 }}
+            />
             <span style={{ fontSize: 14.5, fontWeight: 800, letterSpacing: '-0.2px', color: '#f8fafc' }}>
               Abriendo Casillero de Clientes
             </span>
@@ -262,6 +307,7 @@ export default function ClienteLoginPage() {
             }}
           >
             <div
+              className="amex-progress-bar"
               style={{
                 width: '45%',
                 height: '100%',
@@ -272,7 +318,7 @@ export default function ClienteLoginPage() {
             />
           </div>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -360,11 +406,18 @@ export default function ClienteLoginPage() {
           border: 1px solid rgba(255, 255, 255, 0.12);
           color: #f8fafc;
           font-size: 13.5px;
-          outline: none;
           box-sizing: border-box;
           transition: all 0.18s ease;
         }
-        .amex-input-field:focus {
+        .amex-input-field:focus-visible {
+          outline: 2px solid ${theme.inputFocusBorder};
+          outline-offset: 2px;
+          border-color: ${theme.inputFocusBorder};
+          box-shadow: ${theme.inputFocusShadow};
+          background: rgba(9, 13, 22, 0.92);
+        }
+        .amex-input-field:focus:not(:focus-visible) {
+          outline: none;
           border-color: ${theme.inputFocusBorder};
           box-shadow: ${theme.inputFocusShadow};
           background: rgba(9, 13, 22, 0.92);
@@ -391,6 +444,10 @@ export default function ClienteLoginPage() {
           width: 100%;
           touch-action: manipulation;
         }
+        .amex-submit-btn:focus-visible {
+          outline: 2px solid ${theme.inputFocusBorder};
+          outline-offset: 2px;
+        }
         .amex-submit-btn:hover:not(:disabled) {
           transform: translateY(-1px);
           box-shadow: ${theme.submitBtnHoverShadow};
@@ -399,6 +456,20 @@ export default function ClienteLoginPage() {
         .amex-submit-btn:disabled {
           opacity: 0.65;
           cursor: not-allowed;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .amex-login-shell,
+          .amex-spin-icon {
+            animation: none !important;
+          }
+          .amex-login-shell::before,
+          .amex-input-field,
+          .amex-submit-btn {
+            transition: none !important;
+          }
+          .amex-submit-btn:hover:not(:disabled) {
+            transform: none !important;
+          }
         }
         @media (max-width: 860px) {
           .amex-login-viewport {
@@ -450,6 +521,7 @@ export default function ClienteLoginPage() {
           .amex-login-left-logo-img {
             max-width: 190px !important;
             max-height: 36px !important;
+            width: auto !important;
           }
           .amex-login-left-desc {
             display: none !important;
@@ -491,7 +563,7 @@ export default function ClienteLoginPage() {
         }
       `}</style>
 
-      <div
+      <main
         className="amex-login-shell"
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
@@ -527,8 +599,12 @@ export default function ClienteLoginPage() {
                 marginBottom: '22px',
               }}
             >
-              <i className={theme.badgeIcon} style={{ fontSize: '11px' }} />
-              <span>{theme.isHalloween ? 'Edición Halloween' : 'Casillero Postal Miami – Lima'}</span>
+              {theme.badgeIcon === 'ghost' ? (
+                <Ghost size={12} aria-hidden="true" />
+              ) : (
+                <Plane size={12} aria-hidden="true" />
+              )}
+              <span>{theme.badgeText}</span>
             </div>
 
             {/* Contenedor del Logo Oficial AMEX Courier */}
@@ -550,6 +626,9 @@ export default function ClienteLoginPage() {
                 className="amex-login-left-logo-img"
                 src="/images/logo-amex-clean.png"
                 alt="AMEX Courier Logo Oficial"
+                width={770}
+                height={196}
+                fetchPriority="high"
                 style={{
                   width: '100%',
                   maxWidth: '290px',
@@ -609,7 +688,11 @@ export default function ClienteLoginPage() {
                 letterSpacing: '0.5px',
               }}
             >
-              <i className={theme.portalIcon} />
+              {theme.portalIcon === 'sparkles' ? (
+                <Sparkles size={13} aria-hidden="true" />
+              ) : (
+                <ShieldCheck size={13} aria-hidden="true" />
+              )}
               <span>Portal de Clientes</span>
             </div>
             <h1
@@ -634,6 +717,7 @@ export default function ClienteLoginPage() {
 
           {errorMessage && (
             <div
+              role="alert"
               style={{
                 background: 'rgba(239, 68, 68, 0.15)',
                 border: '1px solid rgba(239, 68, 68, 0.35)',
@@ -647,12 +731,16 @@ export default function ClienteLoginPage() {
                 gap: '8px',
               }}
             >
-              <i className="fa-solid fa-circle-exclamation" />
+              <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <form
+            onSubmit={handleLogin}
+            noValidate
+            style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
+          >
             <div>
               <label
                 htmlFor="login-email"
@@ -667,8 +755,8 @@ export default function ClienteLoginPage() {
                 Correo Electrónico o Usuario
               </label>
               <div style={{ position: 'relative' }}>
-                <i
-                  className="fa-solid fa-user"
+                <Mail
+                  size={15}
                   aria-hidden="true"
                   style={{
                     position: 'absolute',
@@ -676,13 +764,19 @@ export default function ClienteLoginPage() {
                     top: '50%',
                     transform: 'translateY(-50%)',
                     color: '#64748b',
-                    fontSize: '14px',
+                    pointerEvents: 'none',
                   }}
                 />
                 <input
+                  ref={emailInputRef}
                   id="login-email"
-                  type="text"
+                  name="username"
+                  type="email"
                   autoComplete="username"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  enterKeyHint="next"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -707,7 +801,7 @@ export default function ClienteLoginPage() {
                 <a
                   href="https://wa.me/51924811106?text=Hola%20AMEX%20Courier,%20necesito%20asistencia%20con%20la%20clave%20de%20mi%20casillero"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   style={{
                     background: 'none',
                     border: 'none',
@@ -724,8 +818,8 @@ export default function ClienteLoginPage() {
                 </a>
               </div>
               <div style={{ position: 'relative' }}>
-                <i
-                  className="fa-solid fa-lock"
+                <Lock
+                  size={15}
                   aria-hidden="true"
                   style={{
                     position: 'absolute',
@@ -733,12 +827,16 @@ export default function ClienteLoginPage() {
                     top: '50%',
                     transform: 'translateY(-50%)',
                     color: '#64748b',
-                    fontSize: '14px',
+                    pointerEvents: 'none',
                   }}
                 />
                 <input
+                  ref={passwordInputRef}
                   id="login-password"
+                  name="password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  enterKeyHint="done"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -772,7 +870,11 @@ export default function ClienteLoginPage() {
                   }}
                   title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
                 >
-                  <i className={showPassword ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'} aria-hidden="true" />
+                  {showPassword ? (
+                    <EyeOff size={16} aria-hidden="true" />
+                  ) : (
+                    <Eye size={16} aria-hidden="true" />
+                  )}
                 </button>
               </div>
 
@@ -794,7 +896,7 @@ export default function ClienteLoginPage() {
                     gap: '7px',
                   }}
                 >
-                  <i className="fa-solid fa-triangle-exclamation" style={{ color: '#f59e0b' }} />
+                  <TriangleAlert size={14} aria-hidden="true" style={{ color: '#f59e0b', flexShrink: 0 }} />
                   <span>Bloq Mayús (Caps Lock) está activado</span>
                 </div>
               )}
@@ -803,12 +905,17 @@ export default function ClienteLoginPage() {
             <button type="submit" disabled={isLoading} className="amex-submit-btn">
               {isLoading ? (
                 <>
-                  <i className="fa-solid fa-spinner fa-spin" />
+                  <Loader2
+                    size={16}
+                    aria-hidden="true"
+                    className="amex-spin-icon"
+                    style={{ animation: 'spin 0.8s linear infinite', flexShrink: 0 }}
+                  />
                   <span>Validando credenciales...</span>
                 </>
               ) : (
                 <>
-                  <i className="fa-solid fa-arrow-right-to-bracket" />
+                  <ArrowRight size={16} aria-hidden="true" />
                   <span>Ingresar a mi Casillero</span>
                 </>
               )}
@@ -820,7 +927,7 @@ export default function ClienteLoginPage() {
             <span>AMEX Courier S.A.C. • RUC 20607649082</span>
           </div>
         </div>
-      </div>
+      </main>
 
     </div>
   );

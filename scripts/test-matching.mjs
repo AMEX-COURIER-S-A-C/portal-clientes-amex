@@ -16,6 +16,7 @@ import {
   sortClientsByTotalPackages,
 } from '../lib/portal/clientDirectorySort.ts';
 import { resolveConsignatarioEnterMatch } from '../lib/portal/keywords.ts';
+import { isImeComposingEvent } from '../lib/portal/keyboard.ts';
 
 test('Caso JAVIER: nombre_completo no se inyecta y exactos bloquean terceros', () => {
   const rules = normalizeMatchingRules({
@@ -176,4 +177,13 @@ test('resolveConsignatarioEnterMatch selecciona coincidencia exacta o única y e
   // Texto vacío o lista vacía -> null
   assert.equal(resolveConsignatarioEnterMatch('   ', [{ nombre: 'AMEX WALTER FUSTER' }]), null);
   assert.equal(resolveConsignatarioEnterMatch('WALTER', []), null);
+});
+
+test('isImeComposingEvent detecta composición IME estándar y bug de keyCode 229 en Safari', () => {
+  assert.equal(isImeComposingEvent({ isComposing: true, keyCode: 13 }), true);
+  assert.equal(isImeComposingEvent({ nativeEvent: { isComposing: true, keyCode: 13 } }), true);
+  assert.equal(isImeComposingEvent({ isComposing: false, keyCode: 229 }), true);
+  assert.equal(isImeComposingEvent({ nativeEvent: { isComposing: false, keyCode: 229 } }), true);
+  assert.equal(isImeComposingEvent({ isComposing: false, keyCode: 13 }), false);
+  assert.equal(isImeComposingEvent({ nativeEvent: { isComposing: false, keyCode: 13 } }), false);
 });

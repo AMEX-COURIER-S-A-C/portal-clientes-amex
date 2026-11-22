@@ -1029,14 +1029,29 @@ export function HalloweenBackdrop() {
 
     let rafId = 0;
     let isHidden = document.visibilityState === 'hidden';
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let prefersReducedMotion = reducedMotionQuery.matches;
 
     const handleVisibility = () => {
       isHidden = document.visibilityState === 'hidden';
-      if (!isHidden && !rafId) {
+      if (!isHidden && !prefersReducedMotion && !rafId) {
         rafId = requestAnimationFrame(render);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
+
+    const handleMotionChange = (e: MediaQueryListEvent) => {
+      prefersReducedMotion = e.matches;
+      if (prefersReducedMotion) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!isHidden && !rafId) {
+        rafId = requestAnimationFrame(render);
+      }
+    };
+    reducedMotionQuery.addEventListener?.('change', handleMotionChange);
 
     let tick = 0;
 
@@ -1221,16 +1236,25 @@ export function HalloweenBackdrop() {
         ctx.restore();
       }
 
-      rafId = requestAnimationFrame(render);
+      if (!prefersReducedMotion) {
+        rafId = requestAnimationFrame(render);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = requestAnimationFrame(render);
+    if (prefersReducedMotion) {
+      render();
+    } else {
+      rafId = requestAnimationFrame(render);
+    }
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('resize', updateSize);
       document.removeEventListener('visibilitychange', handleVisibility);
+      reducedMotionQuery.removeEventListener?.('change', handleMotionChange);
     };
   }, []);
 
@@ -1261,6 +1285,11 @@ export function HalloweenCornerWebs() {
         @keyframes amexSpiderBob {
           0%, 100% { transform: translate3d(0, 0px, 0); }
           50% { transform: translate3d(0, 16px, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .amex-spider-hang {
+            animation: none !important;
+          }
         }
       `}</style>
       {/* Telaraña esquina superior izquierda */}
@@ -1332,6 +1361,7 @@ export function HalloweenCornerWebs() {
         </svg>
 
         <div
+          className="amex-spider-hang"
           style={{
             position: 'absolute',
             top: 0,
@@ -1350,14 +1380,27 @@ export function HalloweenCornerWebs() {
               background: 'linear-gradient(180deg, rgba(251,146,60,0.5), rgba(192,132,252,0.75))',
             }}
           />
-          <i
-            className="fa-solid fa-spider"
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
             style={{
-              fontSize: 14,
               color: '#fb923c',
               filter: 'drop-shadow(0 2px 8px rgba(249, 115, 22, 0.7))',
             }}
-          />
+          >
+            <circle cx="12" cy="9" r="3.2" fill="currentColor" />
+            <ellipse cx="12" cy="15.5" rx="4.2" ry="4.6" fill="currentColor" />
+            <path
+              d="M9 10L4.5 6.5L3 9.5M15 10L19.5 6.5L21 9.5M8.5 12.5L3.5 12L2 15M15.5 12.5L20.5 12L22 15M8.5 15L4 16.5L3 19.5M15.5 15L20 16.5L21 19.5M9.5 17.5L6.5 20.5L6 22.5M14.5 17.5L17.5 20.5L18 22.5"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </div>
       </div>
     </>

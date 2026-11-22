@@ -225,7 +225,7 @@ export default function WarehouseAdvancedFiltersPanel({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Calendar style={{ width: '16px', height: '16px', color: '#ff5722', flexShrink: 0 }} />
+          <Calendar style={{ width: '16px', height: '16px', color: '#ff5722', flexShrink: 0 }} aria-hidden="true" />
           <span
             style={{
               fontSize: '13px',
@@ -243,6 +243,7 @@ export default function WarehouseAdvancedFiltersPanel({
           <button
             type="button"
             onClick={handleResetAdvanced}
+            className="amex-focus-ring"
             style={{
               background: 'none',
               border: 'none',
@@ -251,6 +252,7 @@ export default function WarehouseAdvancedFiltersPanel({
               fontWeight: 700,
               cursor: 'pointer',
               padding: '2px 6px',
+              borderRadius: '4px',
             }}
           >
             Restablecer avanzado
@@ -279,6 +281,8 @@ export default function WarehouseAdvancedFiltersPanel({
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={isActive}
+                className="amex-focus-ring"
                 onClick={() => {
                   setAdjustmentNotice(null);
                   applyDatePreset(p.id);
@@ -314,6 +318,7 @@ export default function WarehouseAdvancedFiltersPanel({
           </label>
           <select
             id="wh-fecha-tipo"
+            className="amex-input"
             value={filterFechaTipo}
             onChange={(e) => {
               setFilterFechaTipo(e.target.value as 'creado_en' | 'actualizado_en');
@@ -335,6 +340,7 @@ export default function WarehouseAdvancedFiltersPanel({
           </label>
           <select
             id="wh-mes-rapido"
+            className="amex-input"
             value={activeMonthValue}
             onChange={(e) => handleSelectMonth(e.target.value)}
             style={{
@@ -364,6 +370,7 @@ export default function WarehouseAdvancedFiltersPanel({
                 type="button"
                 onClick={() => applyManualDateUpdate('', filterFechaHasta)}
                 aria-label="Limpiar fecha desde"
+                className="amex-focus-ring"
                 style={clearFieldLinkStyle}
               >
                 Limpiar
@@ -373,6 +380,7 @@ export default function WarehouseAdvancedFiltersPanel({
           <input
             id="wh-fecha-desde"
             type="date"
+            className="amex-input"
             max={todayLima}
             value={filterFechaDesde}
             onChange={(e) => applyManualDateUpdate(e.target.value, filterFechaHasta)}
@@ -390,6 +398,7 @@ export default function WarehouseAdvancedFiltersPanel({
                 type="button"
                 onClick={() => applyManualDateUpdate(filterFechaDesde, '')}
                 aria-label="Limpiar fecha hasta"
+                className="amex-focus-ring"
                 style={clearFieldLinkStyle}
               >
                 Limpiar
@@ -399,6 +408,7 @@ export default function WarehouseAdvancedFiltersPanel({
           <input
             id="wh-fecha-hasta"
             type="date"
+            className="amex-input"
             max={todayLima}
             value={filterFechaHasta}
             onChange={(e) => applyManualDateUpdate(filterFechaDesde, e.target.value)}
@@ -423,7 +433,7 @@ export default function WarehouseAdvancedFiltersPanel({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', minWidth: 0 }}>
-            <Calendar style={{ width: '14px', height: '14px', color: '#ea580c', flexShrink: 0 }} />
+            <Calendar style={{ width: '14px', height: '14px', color: '#ea580c', flexShrink: 0 }} aria-hidden="true" />
             <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#9a3412' }}>
               {dateSummary.detailLabel}
             </span>
@@ -447,9 +457,10 @@ export default function WarehouseAdvancedFiltersPanel({
               type="button"
               onClick={() => handleShiftPeriod(-1)}
               title="Ir al período anterior"
+              className="amex-focus-ring"
               style={shiftBtnStyle(false)}
             >
-              <ChevronLeft style={{ width: '14px', height: '14px' }} />
+              <ChevronLeft style={{ width: '14px', height: '14px' }} aria-hidden="true" />
               <span>Anterior</span>
             </button>
             <button
@@ -457,19 +468,24 @@ export default function WarehouseAdvancedFiltersPanel({
               onClick={() => handleShiftPeriod(1)}
               disabled={!canShiftForward}
               title={canShiftForward ? 'Ir al período siguiente' : 'Ya estás en el período más reciente (Hoy)'}
+              className="amex-focus-ring"
               style={shiftBtnStyle(!canShiftForward)}
             >
               <span>Siguiente</span>
-              <ChevronRight style={{ width: '14px', height: '14px' }} />
+              <ChevronRight style={{ width: '14px', height: '14px' }} aria-hidden="true" />
             </button>
           </div>
         </div>
       )}
 
+      {/* Región viva persistente para anuncios de corrección automática */}
+      <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+        {adjustmentNotice ?? ''}
+      </div>
+
       {/* Aviso discreto de corrección automática */}
       {adjustmentNotice && (
         <div
-          role="status"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -485,25 +501,31 @@ export default function WarehouseAdvancedFiltersPanel({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
-            <AlertCircle style={{ width: '14px', height: '14px', color: '#d97706', flexShrink: 0 }} />
+            <AlertCircle style={{ width: '14px', height: '14px', color: '#d97706', flexShrink: 0 }} aria-hidden="true" />
             <span>{adjustmentNotice}</span>
           </div>
           <button
             type="button"
             onClick={() => setAdjustmentNotice(null)}
             aria-label="Cerrar aviso"
+            className="amex-focus-ring"
             style={{
               background: 'none',
               border: 'none',
               color: 'inherit',
               cursor: 'pointer',
               padding: '2px',
+              minWidth: '24px',
+              minHeight: '24px',
+              borderRadius: '4px',
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: 'center',
               flexShrink: 0,
+              margin: '-3px -4px -3px 0',
             }}
           >
-            <X style={{ width: '13px', height: '13px' }} />
+            <X style={{ width: '13px', height: '13px' }} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -517,7 +539,7 @@ export default function WarehouseAdvancedFiltersPanel({
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: '#475569' }}>
-              <Scale style={{ width: '13px', height: '13px', color: '#64748b' }} />
+              <Scale style={{ width: '13px', height: '13px', color: '#64748b' }} aria-hidden="true" />
               <span>RANGO DE PESO (KG)</span>
             </span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
@@ -527,6 +549,8 @@ export default function WarehouseAdvancedFiltersPanel({
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={isActive}
+                    className="amex-focus-ring"
                     onClick={() => handleToggleWeightPreset(preset.id, preset.min, preset.max)}
                     style={{
                       backgroundColor: isActive ? '#1e2229' : '#ffffff',
@@ -547,14 +571,18 @@ export default function WarehouseAdvancedFiltersPanel({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <label htmlFor="wh-peso-min" className="visually-hidden">
+              Peso mínimo en kilogramos
+            </label>
             <input
+              id="wh-peso-min"
               type="number"
               inputMode="decimal"
               step="0.01"
               min="0"
               placeholder="Peso mín (kg)"
-              aria-label="Peso mínimo en kilogramos"
+              className="amex-input"
               value={filterPesoMin}
               onChange={(e) => {
                 setFilterPesoMin(e.target.value);
@@ -563,14 +591,18 @@ export default function WarehouseAdvancedFiltersPanel({
               onBlur={handleWeightBlur}
               style={{ ...fieldControlStyle, width: '50%', cursor: 'text' }}
             />
-            <span style={{ color: '#94a3b8', fontSize: '12px' }}>–</span>
+            <span style={{ color: '#94a3b8', fontSize: '12px' }} aria-hidden="true">–</span>
+            <label htmlFor="wh-peso-max" className="visually-hidden">
+              Peso máximo en kilogramos
+            </label>
             <input
+              id="wh-peso-max"
               type="number"
               inputMode="decimal"
               step="0.01"
               min="0"
               placeholder="Peso máx (kg)"
-              aria-label="Peso máximo en kilogramos"
+              className="amex-input"
               value={filterPesoMax}
               onChange={(e) => {
                 setFilterPesoMax(e.target.value);
@@ -588,11 +620,12 @@ export default function WarehouseAdvancedFiltersPanel({
             htmlFor="wh-sort-by"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: '#475569' }}
           >
-            <ArrowUpDown style={{ width: '13px', height: '13px', color: '#64748b' }} />
+            <ArrowUpDown style={{ width: '13px', height: '13px', color: '#64748b' }} aria-hidden="true" />
             <span>ORDENAR RESULTADOS (TABLA Y EXCEL)</span>
           </label>
           <select
             id="wh-sort-by"
+            className="amex-input"
             value={filterSortBy}
             onChange={(e) => {
               setFilterSortBy(e.target.value as PackageSortBy);
@@ -628,7 +661,6 @@ const fieldControlStyle: React.CSSProperties = {
   fontSize: '12.5px',
   color: '#111827',
   backgroundColor: '#ffffff',
-  outline: 'none',
   cursor: 'pointer',
 };
 

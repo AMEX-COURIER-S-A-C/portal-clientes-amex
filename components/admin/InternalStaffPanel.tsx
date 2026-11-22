@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Search,
   X,
@@ -26,6 +26,7 @@ import { normalizeSearchText } from '@/lib/portal/keywords';
 import { isValidInternalUsername, normalizeInternalUsername } from '@/lib/portal/roles';
 import { formatDateTimeTIB, UsuarioInternoItem } from '@/lib/portal/types';
 import { ConfigTableSkeletonRows } from '@/components/ui/PortalSkeletons';
+import NativeModalDialog from '@/components/ui/NativeModalDialog';
 
 export interface InternalStaffPanelProps {
   staffList: UsuarioInternoItem[];
@@ -103,25 +104,8 @@ export default function InternalStaffPanel({
   const [staffToDelete, setStaffToDelete] = useState<UsuarioInternoItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Escape para cerrar modales internos si no están ocupados
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (staffToDelete && busyId !== staffToDelete.id) {
-        setStaffToDelete(null);
-      } else if (staffToDeactivate && busyId !== staffToDeactivate.id) {
-        setStaffToDeactivate(null);
-      } else if (pwdStaff && !isSavingPwd) {
-        setPwdStaff(null);
-      } else if (editingStaff && !isUpdating) {
-        setEditingStaff(null);
-      } else if (isCreateOpen && !isCreating) {
-        setIsCreateOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [staffToDelete, staffToDeactivate, pwdStaff, editingStaff, isCreateOpen, busyId, isSavingPwd, isUpdating, isCreating]);
+  const isDeactivatingStaff = Boolean(staffToDeactivate && busyId === staffToDeactivate.id);
+  const isDeletingStaff = Boolean(staffToDelete && busyId === staffToDelete.id);
 
   const filteredStaff = useMemo(() => {
     const normalized = normalizeSearchText(searchQuery);
@@ -374,11 +358,15 @@ export default function InternalStaffPanel({
       {/* Buscador y contador */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
         <div style={{ position: 'relative', width: '340px', maxWidth: '100%' }}>
+          <label htmlFor="staff-search-input" className="visually-hidden">
+            Buscar trabajador interno, usuario o cargo
+          </label>
           <Search
             style={{ width: '14px', height: '14px', color: '#9ca3af', position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
             aria-hidden="true"
           />
           <input
+            id="staff-search-input"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -427,16 +415,23 @@ export default function InternalStaffPanel({
       </div>
 
       {/* Tabla */}
-      <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Tabla de equipo interno AMEX"
+        className="amex-table-scroll"
+        style={{ border: '1px solid #e5e7eb', borderRadius: '8px' }}
+      >
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+          <caption className="visually-hidden">Equipo interno AMEX</caption>
           <thead>
             <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '1px solid #e5e7eb' }}>
-              <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Trabajador / Cargo</th>
-              <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Usuario (Login)</th>
-              <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Exportar Excel</th>
-              <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
-              <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Último Acceso</th>
-              <th style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '330px' }}>Acciones</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Trabajador / Cargo</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Usuario (Login)</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Exportar Excel</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Último Acceso</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '330px' }}>Acciones</th>
             </tr>
           </thead>
           <tbody style={{ opacity: isLoadingStaff && staffList.length > 0 ? 0.55 : 1, transition: 'opacity 0.2s ease' }}>
@@ -445,7 +440,7 @@ export default function InternalStaffPanel({
             ) : filteredStaff.length === 0 ? (
               <tr>
                 <td colSpan={6} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
-                  <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} />
+                  <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} aria-hidden="true" />
                   <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                     {searchQuery.trim()
                       ? `No hay trabajadores que coincidan con "${searchQuery.trim()}"`
@@ -540,7 +535,7 @@ export default function InternalStaffPanel({
                             fontWeight: 700,
                           }}
                         >
-                          <FileSpreadsheet style={{ width: '11px', height: '11px' }} />
+                          <FileSpreadsheet style={{ width: '11px', height: '11px' }} aria-hidden="true" />
                           <span>Permitido</span>
                         </span>
                       ) : (
@@ -578,7 +573,7 @@ export default function InternalStaffPanel({
                             gap: '4px',
                           }}
                         >
-                          <CheckCircle2 style={{ width: '11px', height: '11px', color: '#16a34a' }} />
+                          <CheckCircle2 style={{ width: '11px', height: '11px', color: '#16a34a' }} aria-hidden="true" />
                           <span>Activo</span>
                         </span>
                       ) : (
@@ -596,7 +591,7 @@ export default function InternalStaffPanel({
                             gap: '4px',
                           }}
                         >
-                          <Ban style={{ width: '11px', height: '11px', color: '#dc2626' }} />
+                          <Ban style={{ width: '11px', height: '11px', color: '#dc2626' }} aria-hidden="true" />
                           <span>Desactivado</span>
                         </span>
                       )}
@@ -632,7 +627,7 @@ export default function InternalStaffPanel({
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          <Pencil style={{ width: '11px', height: '11px' }} />
+                          <Pencil style={{ width: '11px', height: '11px' }} aria-hidden="true" />
                           <span>Editar</span>
                         </button>
 
@@ -655,7 +650,7 @@ export default function InternalStaffPanel({
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          <KeyRound style={{ width: '11px', height: '11px' }} />
+                          <KeyRound style={{ width: '11px', height: '11px' }} aria-hidden="true" />
                           <span>Clave</span>
                         </button>
 
@@ -679,7 +674,7 @@ export default function InternalStaffPanel({
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            <Ban style={{ width: '11px', height: '11px' }} />
+                            <Ban style={{ width: '11px', height: '11px' }} aria-hidden="true" />
                             <span>Desactivar</span>
                           </button>
                         ) : (
@@ -702,7 +697,7 @@ export default function InternalStaffPanel({
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            <UserCheck style={{ width: '11px', height: '11px' }} />
+                            <UserCheck style={{ width: '11px', height: '11px' }} aria-hidden="true" />
                             <span>Activar</span>
                           </button>
                         )}
@@ -725,7 +720,7 @@ export default function InternalStaffPanel({
                             cursor: 'pointer',
                           }}
                         >
-                          <Trash2 style={{ width: '12px', height: '12px' }} />
+                          <Trash2 style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -738,377 +733,381 @@ export default function InternalStaffPanel({
       </div>
 
       {/* ==================== MODAL CREAR USUARIO INTERNO ==================== */}
-      {isCreateOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-staff-title"
-          onClick={() => {
-            if (!isCreating && createdCreds) setIsCreateOpen(false);
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 110,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(15, 23, 42, 0.72)',
-            backdropFilter: 'blur(4px)',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-              maxWidth: '520px',
-              width: '100%',
-              maxHeight: '90dvh',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-            }}
+      <NativeModalDialog
+        open={isCreateOpen}
+        onClose={() => {
+          if (!isCreating) setIsCreateOpen(false);
+        }}
+        ariaLabelledBy="create-staff-title"
+        preventClose={isCreating}
+        closeOnBackdropClick={Boolean(createdCreds)}
+        maxWidth="520px"
+        borderRadius="14px"
+        panelStyle={{
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#1d4ed8', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <UserPlus style={{ width: '19px', height: '19px' }} aria-hidden="true" />
+            </div>
+            <div>
+              <h3 id="create-staff-title" style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#111827' }}>
+                Crear Usuario Interno AMEX
+              </h3>
+              <span style={{ fontSize: '12px', color: '#6b7280' }}>
+                Acceso global de consulta en Warehouse con usuario y contraseña.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isCreating}
+            onClick={() => setIsCreateOpen(false)}
+            aria-label="Cerrar modal"
+            className="amex-focus-ring"
+            style={{ width: '34px', height: '34px', borderRadius: '6px', border: 'none', backgroundColor: '#f3f4f6', color: '#6b7280', cursor: isCreating ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
-            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#1d4ed8', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <UserPlus style={{ width: '19px', height: '19px' }} />
+            <X style={{ width: '17px', height: '17px' }} aria-hidden="true" />
+          </button>
+        </div>
+
+        {createdCreds ? (
+          <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div role="status" style={{ padding: '14px', borderRadius: '10px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '14px', marginBottom: '6px' }}>
+                <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981' }} aria-hidden="true" />
+                <span>Trabajador creado y listo para ingresar</span>
+              </div>
+              <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.45 }}>
+                Entrega estas credenciales a <strong>{createdCreds.nombre}</strong>. Por seguridad, la contraseña no vuelve a mostrarse en texto plano.
+              </p>
+            </div>
+
+            <div style={{ padding: '14px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
+              <div>
+                <span style={{ color: '#64748b', fontWeight: 600 }}>Usuario para /login: </span>
+                <strong style={{ fontFamily: 'monospace', color: '#0f172a', fontSize: '14px' }}>{createdCreds.username}</strong>
+              </div>
+              <div>
+                <span style={{ color: '#64748b', fontWeight: 600 }}>Contraseña: </span>
+                <strong style={{ fontFamily: 'monospace', color: '#0f172a', fontSize: '14px' }}>{createdCreds.password}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '6px' }}>
+              <button
+                type="button"
+                onClick={() => handleCopyCredentials(createdCreds.username, createdCreds.password)}
+                className="amex-focus-ring"
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: '6px',
+                  border: '1px solid #bfdbfe',
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                {copiedCreds ? <Check style={{ width: '15px', height: '15px' }} aria-hidden="true" /> : <Copy style={{ width: '15px', height: '15px' }} aria-hidden="true" />}
+                <span>{copiedCreds ? '¡Copiado!' : 'Copiar credenciales'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(false)}
+                className="amex-focus-ring"
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#1e2229',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Listo
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleCreateSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {createError && (
+                <div role="alert" style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12.5px', fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                  <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
+                  <span>{createError}</span>
                 </div>
-                <div>
-                  <h3 id="create-staff-title" style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#111827' }}>
-                    Crear Usuario Interno AMEX
-                  </h3>
-                  <span style={{ fontSize: '12px', color: '#6b7280' }}>
-                    Acceso global de consulta en Warehouse con usuario y contraseña.
-                  </span>
+              )}
+
+              <div>
+                <label htmlFor="staff-nombre" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
+                  Nombre Completo del Trabajador *
+                </label>
+                <input
+                  id="staff-nombre"
+                  type="text"
+                  required
+                  autoComplete="name"
+                  value={createNombre}
+                  onChange={(e) => setCreateNombre(e.target.value)}
+                  placeholder="Ej: CARLOS MENDOZA"
+                  className="amex-input"
+                  style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="staff-username" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
+                  Nombre de Usuario (para iniciar sesión) *
+                </label>
+                <input
+                  id="staff-username"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  value={createUsername}
+                  onChange={(e) => setCreateUsername(e.target.value)}
+                  placeholder="Ej: carlos.mendoza o operaciones1"
+                  className="amex-input"
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 12px',
+                    borderRadius: '6px',
+                    border: isUsernamePreviewValid ? '1px solid #d1d5db' : '1px solid #ef4444',
+                    fontSize: '13px',
+                    fontFamily: 'monospace',
+                  }}
+                />
+                <span style={{ fontSize: '11px', color: isUsernamePreviewValid ? '#6b7280' : '#dc2626', marginTop: '3px', display: 'block' }}>
+                  {cleanUsernamePreview
+                    ? isUsernamePreviewValid
+                      ? `Ingresará en /login escribiendo: ${cleanUsernamePreview}`
+                      : 'Usa 3-32 caracteres: solo letras minúsculas, números, ".", "-" o "_".'
+                    : 'Sin espacios ni "@". No interfiere si el trabajador también tiene cuenta personal como cliente.'}
+                </span>
+              </div>
+
+              <div>
+                <label htmlFor="staff-cargo" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
+                  Cargo o Área (Opcional)
+                </label>
+                <input
+                  id="staff-cargo"
+                  type="text"
+                  autoComplete="organization-title"
+                  value={createCargo}
+                  onChange={(e) => setCreateCargo(e.target.value)}
+                  placeholder="Ej: Operaciones Lima, Atención al Cliente, Almacén"
+                  className="amex-input"
+                  style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }}
+                />
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                  <label htmlFor="staff-password" style={{ fontSize: '12px', fontWeight: 700, color: '#374151' }}>
+                    Contraseña Inicial (mín. 8 caracteres) *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatePassword(generateSecurePassword(10));
+                      setShowCreatePwd(true);
+                    }}
+                    className="amex-focus-ring"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#1d4ed8',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: 0,
+                      borderRadius: '4px',
+                    }}
+                  >
+                    <Sparkles style={{ width: '12px', height: '12px' }} aria-hidden="true" />
+                    <span>Generar segura</span>
+                  </button>
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="staff-password"
+                    type={showCreatePwd ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    value={createPassword}
+                    onChange={(e) => setCreatePassword(e.target.value)}
+                    className="amex-input"
+                    style={{
+                      width: '100%',
+                      height: '40px',
+                      paddingLeft: '12px',
+                      paddingRight: '40px',
+                      borderRadius: '6px',
+                      border: '1px solid #d1d5db',
+                      fontSize: '13px',
+                      fontFamily: 'monospace',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatePwd((v) => !v)}
+                    aria-label="Mostrar u ocultar contraseña"
+                    aria-pressed={showCreatePwd}
+                    className="amex-focus-ring"
+                    style={{
+                      position: 'absolute',
+                      right: '8px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: '#6b7280',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      display: 'inline-flex',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {showCreatePwd ? <EyeOff style={{ width: '16px', height: '16px' }} aria-hidden="true" /> : <Eye style={{ width: '16px', height: '16px' }} aria-hidden="true" />}
+                  </button>
                 </div>
               </div>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  backgroundColor: createCanExcel ? '#ecfdf5' : '#f8fafc',
+                  border: `1px solid ${createCanExcel ? '#a7f3d0' : '#e2e8f0'}`,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={createCanExcel}
+                  onChange={(e) => setCreateCanExcel(e.target.checked)}
+                  style={{ marginTop: '2px', width: '16px', height: '16px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+                <div style={{ fontSize: '12px', color: '#334155', lineHeight: 1.45 }}>
+                  <strong style={{ color: '#0f172a', display: 'block' }}>Permitir exportar listado a Excel</strong>
+                  <span>Si está desmarcado, el trabajador podrá buscar, filtrar y ver fotos/PDFs de todos los WR, pero no descargar archivos Excel.</span>
+                </div>
+              </label>
+            </div>
+
+            <div style={{ flexShrink: 0, padding: '14px 20px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
                 disabled={isCreating}
                 onClick={() => setIsCreateOpen(false)}
-                aria-label="Cerrar modal"
-                style={{ width: '34px', height: '34px', borderRadius: '6px', border: 'none', backgroundColor: '#f3f4f6', color: '#6b7280', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                className="amex-focus-ring"
+                style={{ minHeight: '40px', padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: isCreating ? 'not-allowed' : 'pointer' }}
               >
-                <X style={{ width: '17px', height: '17px' }} />
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isCreating}
+                className="amex-focus-ring"
+                style={{
+                  minHeight: '40px',
+                  padding: '8px 20px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#1d4ed8',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: isCreating ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                {isCreating ? (
+                  <>
+                    <div aria-hidden="true" style={{ width: '14px', height: '14px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                    <span>Creando...</span>
+                  </>
+                ) : (
+                  <span>Crear Trabajador</span>
+                )}
               </button>
             </div>
-
-            {createdCreds ? (
-              <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ padding: '14px', borderRadius: '10px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '14px', marginBottom: '6px' }}>
-                    <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981' }} />
-                    <span>Trabajador creado y listo para ingresar</span>
-                  </div>
-                  <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.45 }}>
-                    Entrega estas credenciales a <strong>{createdCreds.nombre}</strong>. Por seguridad, la contraseña no vuelve a mostrarse en texto plano.
-                  </p>
-                </div>
-
-                <div style={{ padding: '14px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
-                  <div>
-                    <span style={{ color: '#64748b', fontWeight: 600 }}>Usuario para /login: </span>
-                    <strong style={{ fontFamily: 'monospace', color: '#0f172a', fontSize: '14px' }}>{createdCreds.username}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#64748b', fontWeight: 600 }}>Contraseña: </span>
-                    <strong style={{ fontFamily: 'monospace', color: '#0f172a', fontSize: '14px' }}>{createdCreds.password}</strong>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCredentials(createdCreds.username, createdCreds.password)}
-                    style={{
-                      padding: '9px 16px',
-                      borderRadius: '6px',
-                      border: '1px solid #bfdbfe',
-                      backgroundColor: '#eff6ff',
-                      color: '#1d4ed8',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    {copiedCreds ? <Check style={{ width: '15px', height: '15px' }} /> : <Copy style={{ width: '15px', height: '15px' }} />}
-                    <span>{copiedCreds ? '¡Copiado!' : 'Copiar credenciales'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateOpen(false)}
-                    style={{
-                      padding: '9px 18px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      backgroundColor: '#1e2229',
-                      color: '#ffffff',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Listo
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleCreateSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                <div style={{ flex: 1, overflowY: 'auto', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {createError && (
-                    <div role="alert" style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12.5px', fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                      <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0, marginTop: '1px' }} />
-                      <span>{createError}</span>
-                    </div>
-                  )}
-
-                  <div>
-                    <label htmlFor="staff-nombre" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
-                      Nombre Completo del Trabajador *
-                    </label>
-                    <input
-                      id="staff-nombre"
-                      type="text"
-                      required
-                      value={createNombre}
-                      onChange={(e) => setCreateNombre(e.target.value)}
-                      placeholder="Ej: CARLOS MENDOZA"
-                      className="amex-input"
-                      style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="staff-username" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
-                      Nombre de Usuario (para iniciar sesión) *
-                    </label>
-                    <input
-                      id="staff-username"
-                      type="text"
-                      required
-                      value={createUsername}
-                      onChange={(e) => setCreateUsername(e.target.value)}
-                      placeholder="Ej: carlos.mendoza o operaciones1"
-                      className="amex-input"
-                      style={{
-                        width: '100%',
-                        height: '40px',
-                        padding: '0 12px',
-                        borderRadius: '6px',
-                        border: isUsernamePreviewValid ? '1px solid #d1d5db' : '1px solid #ef4444',
-                        fontSize: '13px',
-                        fontFamily: 'monospace',
-                      }}
-                    />
-                    <span style={{ fontSize: '11px', color: isUsernamePreviewValid ? '#6b7280' : '#dc2626', marginTop: '3px', display: 'block' }}>
-                      {cleanUsernamePreview
-                        ? isUsernamePreviewValid
-                          ? `Ingresará en /login escribiendo: ${cleanUsernamePreview}`
-                          : 'Usa 3-32 caracteres: solo letras minúsculas, números, ".", "-" o "_".'
-                        : 'Sin espacios ni "@". No interfiere si el trabajador también tiene cuenta personal como cliente.'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <label htmlFor="staff-cargo" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
-                      Cargo o Área (Opcional)
-                    </label>
-                    <input
-                      id="staff-cargo"
-                      type="text"
-                      value={createCargo}
-                      onChange={(e) => setCreateCargo(e.target.value)}
-                      placeholder="Ej: Operaciones Lima, Atención al Cliente, Almacén"
-                      className="amex-input"
-                      style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }}
-                    />
-                  </div>
-
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                      <label htmlFor="staff-password" style={{ fontSize: '12px', fontWeight: 700, color: '#374151' }}>
-                        Contraseña Inicial (mín. 8 caracteres) *
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCreatePassword(generateSecurePassword(10));
-                          setShowCreatePwd(true);
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#1d4ed8',
-                          fontSize: '11.5px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: 0,
-                        }}
-                      >
-                        <Sparkles style={{ width: '12px', height: '12px' }} />
-                        <span>Generar segura</span>
-                      </button>
-                    </div>
-                    <div style={{ position: 'relative' }}>
-                      <input
-                        id="staff-password"
-                        type={showCreatePwd ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        value={createPassword}
-                        onChange={(e) => setCreatePassword(e.target.value)}
-                        className="amex-input"
-                        style={{
-                          width: '100%',
-                          height: '40px',
-                          paddingLeft: '12px',
-                          paddingRight: '40px',
-                          borderRadius: '6px',
-                          border: '1px solid #d1d5db',
-                          fontSize: '13px',
-                          fontFamily: 'monospace',
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowCreatePwd((v) => !v)}
-                        aria-label="Mostrar u ocultar contraseña"
-                        style={{
-                          position: 'absolute',
-                          right: '8px',
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          background: 'none',
-                          border: 'none',
-                          color: '#6b7280',
-                          cursor: 'pointer',
-                          padding: '4px',
-                          display: 'inline-flex',
-                        }}
-                      >
-                        {showCreatePwd ? <EyeOff style={{ width: '16px', height: '16px' }} /> : <Eye style={{ width: '16px', height: '16px' }} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '10px',
-                      padding: '12px',
-                      borderRadius: '8px',
-                      backgroundColor: createCanExcel ? '#ecfdf5' : '#f8fafc',
-                      border: `1px solid ${createCanExcel ? '#a7f3d0' : '#e2e8f0'}`,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={createCanExcel}
-                      onChange={(e) => setCreateCanExcel(e.target.checked)}
-                      style={{ marginTop: '2px', width: '16px', height: '16px', accentColor: '#059669', cursor: 'pointer' }}
-                    />
-                    <div style={{ fontSize: '12px', color: '#334155', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#0f172a', display: 'block' }}>Permitir exportar listado a Excel</strong>
-                      <span>Si está desmarcado, el trabajador podrá buscar, filtrar y ver fotos/PDFs de todos los WR, pero no descargar archivos Excel.</span>
-                    </div>
-                  </label>
-                </div>
-
-                <div style={{ flexShrink: 0, padding: '14px 20px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                  <button
-                    type="button"
-                    disabled={isCreating}
-                    onClick={() => setIsCreateOpen(false)}
-                    style={{ minHeight: '40px', padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isCreating}
-                    style={{
-                      minHeight: '40px',
-                      padding: '8px 20px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      backgroundColor: '#1d4ed8',
-                      color: '#ffffff',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      cursor: isCreating ? 'not-allowed' : 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    {isCreating ? (
-                      <>
-                        <div style={{ width: '14px', height: '14px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-                        <span>Creando...</span>
-                      </>
-                    ) : (
-                      <span>Crear Trabajador</span>
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+          </form>
+        )}
+      </NativeModalDialog>
 
       {/* ==================== MODAL EDITAR USUARIO INTERNO ==================== */}
-      {editingStaff && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => { if (!isUpdating) setEditingStaff(null); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', backgroundColor: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(4px)' }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ backgroundColor: '#ffffff', borderRadius: '14px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', maxWidth: '480px', width: '100%', overflow: 'hidden' }}
-          >
+      <NativeModalDialog
+        open={Boolean(editingStaff)}
+        onClose={() => {
+          if (!isUpdating) setEditingStaff(null);
+        }}
+        ariaLabelledBy="edit-staff-title"
+        preventClose={isUpdating}
+        maxWidth="480px"
+        borderRadius="14px"
+      >
+        {editingStaff && (
+          <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#111827' }}>Editar Trabajador</h3>
+                <h3 id="edit-staff-title" style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#111827' }}>Editar Trabajador</h3>
                 <span style={{ fontSize: '12px', color: '#6b7280' }}>Usuario: <strong>@{editingStaff.username}</strong></span>
               </div>
               <button
                 type="button"
                 disabled={isUpdating}
                 onClick={() => setEditingStaff(null)}
-                style={{ width: '34px', height: '34px', borderRadius: '6px', border: 'none', backgroundColor: '#f3f4f6', color: '#6b7280', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                aria-label="Cerrar modal"
+                className="amex-focus-ring"
+                style={{ width: '34px', height: '34px', borderRadius: '6px', border: 'none', backgroundColor: '#f3f4f6', color: '#6b7280', cursor: isUpdating ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               >
-                <X style={{ width: '17px', height: '17px' }} />
+                <X style={{ width: '17px', height: '17px' }} aria-hidden="true" />
               </button>
             </div>
             <form onSubmit={handleEditSubmit}>
               <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {editError && (
-                  <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12.5px', fontWeight: 600 }}>
+                  <div role="alert" style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12.5px', fontWeight: 600 }}>
                     {editError}
                   </div>
                 )}
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
+                  <label htmlFor="edit-staff-nombre" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
                     Nombre Completo *
                   </label>
                   <input
+                    id="edit-staff-nombre"
                     type="text"
                     required
+                    autoComplete="name"
                     value={editNombre}
                     onChange={(e) => setEditNombre(e.target.value)}
                     className="amex-input"
@@ -1116,11 +1115,13 @@ export default function InternalStaffPanel({
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
+                  <label htmlFor="edit-staff-cargo" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}>
                     Cargo / Área
                   </label>
                   <input
+                    id="edit-staff-cargo"
                     type="text"
+                    autoComplete="organization-title"
                     value={editCargo}
                     onChange={(e) => setEditCargo(e.target.value)}
                     placeholder="Ej: Operaciones Lima"
@@ -1153,48 +1154,51 @@ export default function InternalStaffPanel({
                 </label>
               </div>
               <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                <button type="button" disabled={isUpdating} onClick={() => setEditingStaff(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                <button type="button" disabled={isUpdating} onClick={() => setEditingStaff(null)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: isUpdating ? 'not-allowed' : 'pointer' }}>
                   Cancelar
                 </button>
-                <button type="submit" disabled={isUpdating} style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: isUpdating ? 'not-allowed' : 'pointer' }}>
+                <button type="submit" disabled={isUpdating} className="amex-focus-ring" style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: isUpdating ? 'not-allowed' : 'pointer' }}>
                   {isUpdating ? 'Guardando...' : 'Guardar Cambios'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
 
       {/* ==================== MODAL CAMBIAR CONTRASEÑA ==================== */}
-      {pwdStaff && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => { if (!isSavingPwd) setPwdStaff(null); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', backgroundColor: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(4px)' }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ backgroundColor: '#ffffff', borderRadius: '14px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', maxWidth: '460px', width: '100%', overflow: 'hidden' }}
-          >
+      <NativeModalDialog
+        open={Boolean(pwdStaff)}
+        onClose={() => {
+          if (!isSavingPwd) setPwdStaff(null);
+        }}
+        ariaLabelledBy="change-staff-pwd-title"
+        preventClose={isSavingPwd}
+        maxWidth="460px"
+        borderRadius="14px"
+      >
+        {pwdStaff && (
+          <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#111827' }}>Cambiar Contraseña</h3>
+                <h3 id="change-staff-pwd-title" style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#111827' }}>Cambiar Contraseña</h3>
                 <span style={{ fontSize: '12px', color: '#6b7280' }}>{pwdStaff.nombre_completo} (<strong>@{pwdStaff.username}</strong>)</span>
               </div>
               <button
                 type="button"
                 disabled={isSavingPwd}
                 onClick={() => setPwdStaff(null)}
-                style={{ width: '34px', height: '34px', borderRadius: '6px', border: 'none', backgroundColor: '#f3f4f6', color: '#6b7280', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                aria-label="Cerrar modal"
+                className="amex-focus-ring"
+                style={{ width: '34px', height: '34px', borderRadius: '6px', border: 'none', backgroundColor: '#f3f4f6', color: '#6b7280', cursor: isSavingPwd ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               >
-                <X style={{ width: '17px', height: '17px' }} />
+                <X style={{ width: '17px', height: '17px' }} aria-hidden="true" />
               </button>
             </div>
 
             {updatedPwdCreds ? (
               <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '12.5px', fontWeight: 600 }}>
+                <div role="status" style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '12.5px', fontWeight: 600 }}>
                   Contraseña actualizada con éxito para <strong>@{updatedPwdCreds.username}</strong>.
                 </div>
                 <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', fontSize: '13px' }}>
@@ -1204,14 +1208,16 @@ export default function InternalStaffPanel({
                   <button
                     type="button"
                     onClick={() => handleCopyCredentials(updatedPwdCreds.username, updatedPwdCreds.password)}
+                    className="amex-focus-ring"
                     style={{ padding: '8px 14px', borderRadius: '6px', border: '1px solid #bfdbfe', backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
-                    {copiedCreds ? <Check style={{ width: '14px', height: '14px' }} /> : <Copy style={{ width: '14px', height: '14px' }} />}
+                    {copiedCreds ? <Check style={{ width: '14px', height: '14px' }} aria-hidden="true" /> : <Copy style={{ width: '14px', height: '14px' }} aria-hidden="true" />}
                     <span>{copiedCreds ? '¡Copiado!' : 'Copiar credenciales'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setPwdStaff(null)}
+                    className="amex-focus-ring"
                     style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', backgroundColor: '#1e2229', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer' }}
                   >
                     Cerrar
@@ -1222,27 +1228,33 @@ export default function InternalStaffPanel({
               <form onSubmit={handlePasswordSubmit}>
                 <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {pwdError && (
-                    <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12.5px', fontWeight: 600 }}>
+                    <div role="alert" style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12.5px', fontWeight: 600 }}>
                       {pwdError}
                     </div>
                   )}
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <label style={{ fontSize: '12px', fontWeight: 700, color: '#374151' }}>Nueva Contraseña *</label>
+                      <label htmlFor="staff-new-password" style={{ fontSize: '12px', fontWeight: 700, color: '#374151' }}>Nueva Contraseña *</label>
                       <button
                         type="button"
                         onClick={() => { setNewPassword(generateSecurePassword(10)); setShowNewPwd(true); }}
-                        style={{ background: 'none', border: 'none', color: '#1d4ed8', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: 0 }}
+                        className="amex-focus-ring"
+                        style={{ background: 'none', border: 'none', color: '#1d4ed8', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: 0, borderRadius: '4px' }}
                       >
-                        <Sparkles style={{ width: '12px', height: '12px' }} />
+                        <Sparkles style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                         <span>Generar</span>
                       </button>
                     </div>
                     <div style={{ position: 'relative' }}>
                       <input
+                        id="staff-new-password"
                         type={showNewPwd ? 'text' : 'password'}
                         required
                         minLength={8}
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        autoCorrect="off"
+                        autoCapitalize="none"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         className="amex-input"
@@ -1251,76 +1263,89 @@ export default function InternalStaffPanel({
                       <button
                         type="button"
                         onClick={() => setShowNewPwd((v) => !v)}
-                        style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', padding: '4px', display: 'inline-flex' }}
+                        aria-label="Mostrar u ocultar nueva contraseña"
+                        aria-pressed={showNewPwd}
+                        className="amex-focus-ring"
+                        style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', padding: '4px', display: 'inline-flex', borderRadius: '4px' }}
                       >
-                        {showNewPwd ? <EyeOff style={{ width: '16px', height: '16px' }} /> : <Eye style={{ width: '16px', height: '16px' }} />}
+                        {showNewPwd ? <EyeOff style={{ width: '16px', height: '16px' }} aria-hidden="true" /> : <Eye style={{ width: '16px', height: '16px' }} aria-hidden="true" />}
                       </button>
                     </div>
                   </div>
                 </div>
                 <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                  <button type="button" disabled={isSavingPwd} onClick={() => setPwdStaff(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                  <button type="button" autoFocus disabled={isSavingPwd} onClick={() => setPwdStaff(null)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: isSavingPwd ? 'not-allowed' : 'pointer' }}>
                     Cancelar
                   </button>
-                  <button type="submit" disabled={isSavingPwd} style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', backgroundColor: '#ff5722', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: isSavingPwd ? 'not-allowed' : 'pointer' }}>
+                  <button type="submit" disabled={isSavingPwd} className="amex-focus-ring" style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', backgroundColor: '#ff5722', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: isSavingPwd ? 'not-allowed' : 'pointer' }}>
                     {isSavingPwd ? 'Actualizando...' : 'Actualizar Contraseña'}
                   </button>
                 </div>
               </form>
             )}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
 
       {/* ==================== MODAL CONFIRMAR DESACTIVACIÓN ==================== */}
-      {staffToDeactivate && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => { if (busyId !== staffToDeactivate.id) setStaffToDeactivate(null); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 115, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', backgroundColor: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(4px)' }}
-        >
-          <div onClick={(e) => e.stopPropagation()} style={{ backgroundColor: '#ffffff', borderRadius: '14px', maxWidth: '440px', width: '100%', padding: '22px', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)' }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: '#111827' }}>Desactivar Trabajador</h3>
+      <NativeModalDialog
+        open={Boolean(staffToDeactivate)}
+        onClose={() => {
+          if (!isDeactivatingStaff) setStaffToDeactivate(null);
+        }}
+        ariaLabelledBy="deactivate-staff-title"
+        preventClose={isDeactivatingStaff}
+        maxWidth="440px"
+        borderRadius="14px"
+        padding="22px"
+      >
+        {staffToDeactivate && (
+          <>
+            <h3 id="deactivate-staff-title" style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: '#111827' }}>Desactivar Trabajador</h3>
             <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#4b5563', lineHeight: 1.5 }}>
               ¿Deseas bloquear el acceso inmediato de <strong>{staffToDeactivate.nombre_completo}</strong> (<code>@{staffToDeactivate.username}</code>)? Sus sesiones activas dejarán de funcionar al instante y podrás reactivarlo luego.
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" disabled={busyId === staffToDeactivate.id} onClick={() => setStaffToDeactivate(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+              <button type="button" autoFocus disabled={isDeactivatingStaff} onClick={() => setStaffToDeactivate(null)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: isDeactivatingStaff ? 'not-allowed' : 'pointer' }}>
                 Cancelar
               </button>
-              <button type="button" disabled={busyId === staffToDeactivate.id} onClick={() => handleToggleActive(staffToDeactivate, false)} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', backgroundColor: '#dc2626', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>
-                {busyId === staffToDeactivate.id ? 'Desactivando...' : 'Confirmar Desactivación'}
+              <button type="button" disabled={isDeactivatingStaff} onClick={() => handleToggleActive(staffToDeactivate, false)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', backgroundColor: '#dc2626', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: isDeactivatingStaff ? 'not-allowed' : 'pointer' }}>
+                {isDeactivatingStaff ? 'Desactivando...' : 'Confirmar Desactivación'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
 
       {/* ==================== MODAL CONFIRMAR ELIMINACIÓN ==================== */}
-      {staffToDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => { if (busyId !== staffToDelete.id) setStaffToDelete(null); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 115, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', backgroundColor: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(4px)' }}
-        >
-          <div onClick={(e) => e.stopPropagation()} style={{ backgroundColor: '#ffffff', borderRadius: '14px', maxWidth: '450px', width: '100%', padding: '22px', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)' }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: '#991b1b' }}>Eliminar Usuario Interno</h3>
+      <NativeModalDialog
+        open={Boolean(staffToDelete)}
+        onClose={() => {
+          if (!isDeletingStaff) setStaffToDelete(null);
+        }}
+        ariaLabelledBy="delete-staff-title"
+        preventClose={isDeletingStaff}
+        maxWidth="450px"
+        borderRadius="14px"
+        padding="22px"
+      >
+        {staffToDelete && (
+          <>
+            <h3 id="delete-staff-title" style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: '#991b1b' }}>Eliminar Usuario Interno</h3>
             <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#4b5563', lineHeight: 1.5 }}>
               Se eliminará permanentemente la cuenta de acceso de <strong>{staffToDelete.nombre_completo}</strong> (<code>@{staffToDelete.username}</code>). Su historial de actividad en <strong>Auditoría Equipo Interno</strong> se conservará intacto.
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" disabled={busyId === staffToDelete.id} onClick={() => setStaffToDelete(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+              <button type="button" autoFocus disabled={isDeletingStaff} onClick={() => setStaffToDelete(null)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: isDeletingStaff ? 'not-allowed' : 'pointer' }}>
                 Cancelar
               </button>
-              <button type="button" disabled={busyId === staffToDelete.id} onClick={() => handleDeleteStaff(staffToDelete)} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', backgroundColor: '#dc2626', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>
-                {busyId === staffToDelete.id ? 'Eliminando...' : 'Eliminar Permanentemente'}
+              <button type="button" disabled={isDeletingStaff} onClick={() => handleDeleteStaff(staffToDelete)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', backgroundColor: '#dc2626', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: isDeletingStaff ? 'not-allowed' : 'pointer' }}>
+                {isDeletingStaff ? 'Eliminando...' : 'Eliminar Permanentemente'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
     </div>
   );
 }

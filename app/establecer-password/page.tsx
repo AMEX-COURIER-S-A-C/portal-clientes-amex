@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabasePortal } from '@/lib/supabase/portal-client';
@@ -17,12 +17,15 @@ import {
 
 export default function EstablecerPasswordPage() {
   const router = useRouter();
+  const newPasswordRef = useRef<HTMLInputElement>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
 
   // Estados de formulario
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
   // Estados de validación y carga
   const [isValidatingToken, setIsValidatingToken] = useState(true);
@@ -125,11 +128,35 @@ export default function EstablecerPasswordPage() {
   // Validaciones
   const isLengthValid = password.length >= 6;
   const isMatch = password.length > 0 && password === confirmPassword;
-  const canSubmit = isLengthValid && isMatch && !isSubmitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (isSubmitting) return;
+    setHasAttemptedSubmit(true);
+
+    if (!password) {
+      setErrorMessage('Ingresa tu nueva contraseña.');
+      newPasswordRef.current?.focus();
+      return;
+    }
+
+    if (!isLengthValid) {
+      setErrorMessage('La contraseña debe tener al menos 6 caracteres.');
+      newPasswordRef.current?.focus();
+      return;
+    }
+
+    if (!confirmPassword) {
+      setErrorMessage('Confirma tu nueva contraseña para continuar.');
+      confirmPasswordRef.current?.focus();
+      return;
+    }
+
+    if (!isMatch) {
+      setErrorMessage('Las contraseñas no coinciden. Verifica ambos campos.');
+      confirmPasswordRef.current?.focus();
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -157,7 +184,7 @@ export default function EstablecerPasswordPage() {
   };
 
   return (
-    <div
+    <main
       style={{
         minHeight: '100dvh',
         backgroundColor: '#0b1329',
@@ -192,6 +219,9 @@ export default function EstablecerPasswordPage() {
           <img
             src="/images/logo-amex-clean.png"
             alt="AMEX Courier"
+            width={770}
+            height={196}
+            fetchPriority="high"
             style={{ width: '150px', height: 'auto', margin: '0 auto 12px auto', display: 'block' }}
           />
           <div
@@ -210,7 +240,7 @@ export default function EstablecerPasswordPage() {
               textTransform: 'uppercase',
             }}
           >
-            <ShieldCheck style={{ width: '13px', height: '13px' }} />
+            <ShieldCheck style={{ width: '13px', height: '13px' }} aria-hidden="true" />
             <span>Portal de Clientes • Seguridad de Acceso</span>
           </div>
           <h1
@@ -235,8 +265,9 @@ export default function EstablecerPasswordPage() {
         <div style={{ padding: '28px 24px' }}>
           {/* 1. Estado de carga / validando token */}
           {isValidatingToken && (
-            <div style={{ textAlign: 'center', padding: '30px 10px' }}>
+            <div role="status" style={{ textAlign: 'center', padding: '30px 10px' }}>
               <div
+                aria-hidden="true"
                 style={{
                   width: '36px',
                   height: '36px',
@@ -260,6 +291,7 @@ export default function EstablecerPasswordPage() {
           {!isValidatingToken && !hasValidSession && tokenError && (
             <div>
               <div
+                role="alert"
                 style={{
                   backgroundColor: '#fef2f2',
                   border: '1px solid #fecaca',
@@ -271,11 +303,14 @@ export default function EstablecerPasswordPage() {
                   gap: '12px',
                 }}
               >
-                <AlertCircle style={{ width: '22px', height: '22px', color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
+                <AlertCircle
+                  aria-hidden="true"
+                  style={{ width: '22px', height: '22px', color: '#dc2626', flexShrink: 0, marginTop: '2px' }}
+                />
                 <div>
-                  <h4 style={{ margin: '0 0 4px 0', fontSize: '13.5px', fontWeight: 800, color: '#991b1b' }}>
+                  <h2 style={{ margin: '0 0 4px 0', fontSize: '13.5px', fontWeight: 800, color: '#991b1b' }}>
                     Enlace de activación caducado o no válido
-                  </h4>
+                  </h2>
                   <p style={{ margin: 0, fontSize: '12.5px', color: '#b91c1c', lineHeight: 1.5 }}>
                     {tokenError}
                   </p>
@@ -305,7 +340,7 @@ export default function EstablecerPasswordPage() {
                   }}
                 >
                   <span>Ir a Iniciar Sesión</span>
-                  <ArrowRight style={{ width: '15px', height: '15px' }} />
+                  <ArrowRight style={{ width: '15px', height: '15px' }} aria-hidden="true" />
                 </Link>
               </div>
             </div>
@@ -313,8 +348,9 @@ export default function EstablecerPasswordPage() {
 
           {/* 3. Pantalla de Éxito y Confirmación */}
           {!isValidatingToken && isSuccess && (
-            <div style={{ textAlign: 'center', padding: '10px 0' }}>
+            <div role="status" style={{ textAlign: 'center', padding: '10px 0' }}>
               <div
+                aria-hidden="true"
                 style={{
                   width: '64px',
                   height: '64px',
@@ -331,9 +367,9 @@ export default function EstablecerPasswordPage() {
                 <CheckCircle2 style={{ width: '36px', height: '36px' }} />
               </div>
 
-              <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', margin: '0 0 8px 0' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', margin: '0 0 8px 0' }}>
                 ¡Contraseña Guardada Exitosamente!
-              </h3>
+              </h2>
               <p style={{ fontSize: '13.5px', color: '#475569', lineHeight: 1.6, margin: '0 0 24px 0' }}>
                 Tu cuenta ha quedado 100% activada. Tu casillero virtual y seguimiento de paquetes están listos para utilizarse.
               </p>
@@ -358,16 +394,16 @@ export default function EstablecerPasswordPage() {
                   boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
                 }}
               >
-                <Sparkles style={{ width: '18px', height: '18px' }} />
+                <Sparkles style={{ width: '18px', height: '18px' }} aria-hidden="true" />
                 <span>Entrar a mi Casillero</span>
-                <ArrowRight style={{ width: '16px', height: '16px' }} />
+                <ArrowRight style={{ width: '16px', height: '16px' }} aria-hidden="true" />
               </button>
             </div>
           )}
 
           {/* 4. Formulario para ingresar contraseña 2 veces */}
           {!isValidatingToken && hasValidSession && !isSuccess && (
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               {sessionUserEmail && (
                 <div
                   style={{
@@ -387,6 +423,7 @@ export default function EstablecerPasswordPage() {
 
               {errorMessage && (
                 <div
+                  role="alert"
                   style={{
                     backgroundColor: '#fef2f2',
                     border: '1px solid #fecaca',
@@ -400,7 +437,7 @@ export default function EstablecerPasswordPage() {
                     gap: '8px',
                   }}
                 >
-                  <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0 }} />
+                  <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0 }} aria-hidden="true" />
                   <span>{errorMessage}</span>
                 </div>
               )}
@@ -421,21 +458,31 @@ export default function EstablecerPasswordPage() {
                 </label>
                 <div style={{ position: 'relative' }}>
                   <input
+                    ref={newPasswordRef}
                     id="new-password"
+                    name="new-password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={6}
+                    enterKeyHint="next"
                     required
+                    aria-describedby="new-password-hint"
+                    aria-invalid={hasAttemptedSubmit && !isLengthValid ? true : undefined}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     placeholder="Mínimo 6 caracteres"
+                    className="amex-input"
                     style={{
                       width: '100%',
                       height: '42px',
                       padding: '0 40px 0 12px',
                       borderRadius: '8px',
-                      border: `1px solid ${password.length > 0 && !isLengthValid ? '#ef4444' : '#d1d5db'}`,
+                      border: `1px solid ${(password.length > 0 || hasAttemptedSubmit) && !isLengthValid ? '#ef4444' : '#d1d5db'}`,
                       fontSize: '14px',
                       color: '#0f172a',
-                      outline: 'none',
                       boxSizing: 'border-box',
                     }}
                   />
@@ -458,15 +505,24 @@ export default function EstablecerPasswordPage() {
                       alignItems: 'center',
                     }}
                   >
-                    {showPassword ? <EyeOff style={{ width: '17px', height: '17px' }} /> : <Eye style={{ width: '17px', height: '17px' }} />}
+                    {showPassword ? (
+                      <EyeOff style={{ width: '17px', height: '17px' }} aria-hidden="true" />
+                    ) : (
+                      <Eye style={{ width: '17px', height: '17px' }} aria-hidden="true" />
+                    )}
                   </button>
                 </div>
                 <div style={{ marginTop: '5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span
+                    id="new-password-hint"
                     style={{
                       fontSize: '11px',
                       fontWeight: 600,
-                      color: isLengthValid ? '#059669' : '#94a3b8',
+                      color: isLengthValid
+                        ? '#059669'
+                        : hasAttemptedSubmit
+                          ? '#dc2626'
+                          : '#64748b',
                     }}
                   >
                     {isLengthValid ? '✓ Mínimo 6 caracteres superado' : '• Debe tener al menos 6 caracteres'}
@@ -490,12 +546,23 @@ export default function EstablecerPasswordPage() {
                 </label>
                 <div style={{ position: 'relative' }}>
                   <input
+                    ref={confirmPasswordRef}
                     id="confirm-password"
+                    name="confirm-password"
                     type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={6}
+                    enterKeyHint="done"
                     required
+                    aria-describedby="confirm-password-hint"
+                    aria-invalid={hasAttemptedSubmit && !isMatch ? true : undefined}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     placeholder="Escribe la misma contraseña"
+                    className="amex-input"
                     style={{
                       width: '100%',
                       height: '42px',
@@ -506,11 +573,12 @@ export default function EstablecerPasswordPage() {
                           ? isMatch
                             ? '#10b981'
                             : '#ef4444'
-                          : '#d1d5db'
+                          : hasAttemptedSubmit
+                            ? '#ef4444'
+                            : '#d1d5db'
                       }`,
                       fontSize: '14px',
                       color: '#0f172a',
-                      outline: 'none',
                       boxSizing: 'border-box',
                     }}
                   />
@@ -533,51 +601,65 @@ export default function EstablecerPasswordPage() {
                       alignItems: 'center',
                     }}
                   >
-                    {showConfirmPassword ? <EyeOff style={{ width: '17px', height: '17px' }} /> : <Eye style={{ width: '17px', height: '17px' }} />}
+                    {showConfirmPassword ? (
+                      <EyeOff style={{ width: '17px', height: '17px' }} aria-hidden="true" />
+                    ) : (
+                      <Eye style={{ width: '17px', height: '17px' }} aria-hidden="true" />
+                    )}
                   </button>
                 </div>
-                {confirmPassword.length > 0 && (
-                  <div style={{ marginTop: '5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        color: isMatch ? '#059669' : '#dc2626',
-                      }}
-                    >
-                      {isMatch ? '✓ Las contraseñas coinciden' : '✕ Las contraseñas no coinciden'}
-                    </span>
-                  </div>
-                )}
+                <div style={{ marginTop: '5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span
+                    id="confirm-password-hint"
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: confirmPassword.length > 0 ? 700 : 600,
+                      color:
+                        confirmPassword.length > 0
+                          ? isMatch
+                            ? '#059669'
+                            : '#dc2626'
+                          : hasAttemptedSubmit
+                            ? '#dc2626'
+                            : '#64748b',
+                    }}
+                  >
+                    {confirmPassword.length > 0
+                      ? isMatch
+                        ? '✓ Las contraseñas coinciden'
+                        : '✕ Las contraseñas no coinciden'
+                      : '• Vuelve a escribir la misma contraseña'}
+                  </span>
+                </div>
               </div>
 
               {/* Botón de Envío */}
               <button
                 type="submit"
-                disabled={!canSubmit}
+                disabled={isSubmitting}
                 style={{
                   width: '100%',
                   height: '46px',
-                  background: canSubmit
-                    ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
-                    : '#94a3b8',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   color: '#ffffff',
                   fontSize: '14px',
                   fontWeight: 800,
                   border: 'none',
                   borderRadius: '8px',
-                  cursor: canSubmit ? 'pointer' : 'not-allowed',
+                  cursor: isSubmitting ? 'wait' : 'pointer',
+                  opacity: isSubmitting ? 0.72 : 1,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  boxShadow: canSubmit ? '0 4px 12px rgba(16, 185, 129, 0.35)' : 'none',
+                  boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
                   transition: 'all 0.2s ease',
                 }}
               >
                 {isSubmitting ? (
                   <>
                     <div
+                      aria-hidden="true"
                       style={{
                         width: '16px',
                         height: '16px',
@@ -591,7 +673,7 @@ export default function EstablecerPasswordPage() {
                   </>
                 ) : (
                   <>
-                    <Lock style={{ width: '16px', height: '16px' }} />
+                    <Lock style={{ width: '16px', height: '16px' }} aria-hidden="true" />
                     <span>Guardar Contraseña y Activar Cuenta</span>
                   </>
                 )}
@@ -601,7 +683,7 @@ export default function EstablecerPasswordPage() {
         </div>
 
         {/* Pie del recuadro */}
-        <div
+        <footer
           style={{
             backgroundColor: '#f8fafc',
             borderTop: '1px solid #e2e8f0',
@@ -612,8 +694,8 @@ export default function EstablecerPasswordPage() {
           }}
         >
           AMEX Courier S.A.C. • Sistema de Casilleros y Tracking
-        </div>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }

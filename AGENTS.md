@@ -7,3 +7,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Browser Support Policy
+
+This project targets **Baseline Widely Available** web platform features by default.
+
+- **Newly Available** or **Limited Availability** platform features (such as `<dialog closedby>`) may be adopted only when paired with a lightweight native/progressive fallback.
+- Do not introduce new external polyfill runtime dependencies; rely on progressive enhancement and standard browser primitives.

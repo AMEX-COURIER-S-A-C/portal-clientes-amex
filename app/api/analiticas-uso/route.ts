@@ -487,7 +487,7 @@ export async function GET(req: NextRequest) {
     const clientesConvertidos24h = new Set<string>();
 
     for (const [email, emailTimes] of emailTimesByEmail.entries()) {
-      const loginTimes = (loginTimesByEmail.get(email) || []).slice().sort((a, b) => a - b);
+      const loginTimes = (loginTimesByEmail.get(email) || []).toSorted((a, b) => a - b);
       if (loginTimes.length === 0) continue;
 
       for (const emailTime of emailTimes) {
@@ -521,7 +521,7 @@ export async function GET(req: NextRequest) {
           cantidad,
           porcentaje: total > 0 ? Math.round((cantidad / total) * 1000) / 10 : 0,
         }))
-        .sort((a, b) => b.cantidad - a.cantidad)
+        .toSorted((a, b) => b.cantidad - a.cantidad)
         .slice(0, 8);
     };
 
@@ -565,8 +565,8 @@ export async function GET(req: NextRequest) {
       const referenciaActividad =
         [ultimoLogin, ultimaActividad]
           .filter((value): value is string => Boolean(value))
-          .sort()
-          .pop() || null;
+          .toSorted()
+          .at(-1) || null;
       const referenciaMs = referenciaActividad ? new Date(referenciaActividad).getTime() : NaN;
       const diasSinActividad = Number.isNaN(referenciaMs)
         ? null
@@ -597,9 +597,7 @@ export async function GET(req: NextRequest) {
         dispositivo_frecuente: stat.totalEventos > 0 ? dispositivoFrecuente : 'Sin actividad',
         paquetes_estimados: paquetesEstimados,
       };
-    });
-
-    clientesAnalitica.sort(
+    }).toSorted(
       (a, b) =>
         b.total_eventos - a.total_eventos ||
         (b.ultimo_login ? 1 : 0) - (a.ultimo_login ? 1 : 0)
@@ -607,7 +605,7 @@ export async function GET(req: NextRequest) {
 
     const topBusquedas = Array.from(topSearchTermsMap.entries())
       .map(([termino, cantidad]) => ({ termino, cantidad }))
-      .sort((a, b) => b.cantidad - a.cantidad)
+      .toSorted((a, b) => b.cantidad - a.cantidad)
       .slice(0, 8);
 
     const clienteMasActivo =
@@ -767,7 +765,9 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    trabajadoresAudit.sort((a, b) => b.total_eventos - a.total_eventos || a.nombre_completo.localeCompare(b.nombre_completo));
+    const trabajadoresAuditOrdenados = trabajadoresAudit.toSorted(
+      (a, b) => b.total_eventos - a.total_eventos || a.nombre_completo.localeCompare(b.nombre_completo)
+    );
 
     const bitacoraInterna = internalEvents.slice(0, 250).map((ev) => {
       const authEmail = String(ev.usuario_email || '').toLowerCase();
@@ -852,7 +852,7 @@ export async function GET(req: NextRequest) {
           total_fotos: internalFotos,
           total_excels: internalExcels,
         },
-        trabajadores: trabajadoresAudit,
+        trabajadores: trabajadoresAuditOrdenados,
         bitacora_reciente: bitacoraInterna,
       },
     });

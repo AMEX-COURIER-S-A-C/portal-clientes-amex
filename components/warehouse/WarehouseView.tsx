@@ -18,6 +18,7 @@ import {
 import ExcelExportDropdown from '@/components/ExcelExportDropdown';
 import WarehouseAdvancedFiltersPanel from '@/components/warehouse/WarehouseAdvancedFiltersPanel';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
+import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { resolveConsignatarioEnterMatch } from '@/lib/portal/keywords';
 import { formatLimaDateRangeSummary } from '@/lib/portal/limaTime';
 import {
@@ -258,6 +259,7 @@ export default function WarehouseView({
             type="button"
             onClick={handleManualRefresh}
             disabled={isRefreshing}
+            className="amex-focus-ring"
             style={{
               backgroundColor: '#ffffff',
               color: '#374151',
@@ -274,35 +276,49 @@ export default function WarehouseView({
             }}
             title="Refrescar lista de paquetes"
           >
-            <RotateCw style={{ width: '13px', height: '13px', color: '#ff5722', animation: isRefreshing ? 'spin 1s linear infinite' : 'none' }} />
+            <RotateCw style={{ width: '13px', height: '13px', color: '#ff5722', animation: isRefreshing ? 'spin 1s linear infinite' : 'none' }} aria-hidden="true" />
             <span>Actualizar</span>
           </button>
         </div>
       </div>
 
       {/* Tarjeta de Filtros Estilo TIB */}
-      <div className="p-3.5 sm:p-5" style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <search
+        aria-label="Filtros de inventario Warehouse"
+        className="p-3.5 sm:p-5"
+        style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: '14px' }}
+      >
         {/* Fila 1: 3 inputs amplios e independientes */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {/* Input # Warehouse */}
           <div
             style={{
+              position: 'relative',
               display: 'flex',
               alignItems: 'center',
               height: '42px',
               borderRadius: '6px',
               border: '1px solid #d1d5db',
               backgroundColor: '#ffffff',
-              overflow: 'hidden',
               transition: 'border-color 0.15s ease',
             }}
           >
+            <label htmlFor="wh-filter-wr" className="visually-hidden">
+              Número de Warehouse
+            </label>
             <input
-              type="text"
+              id="wh-filter-wr"
+              type="search"
+              spellCheck={false}
+              autoCorrect="off"
               enterKeyHint="search"
+              className="amex-input [&::-webkit-search-cancel-button]:appearance-none"
               value={filterWr}
               onChange={(e) => setFilterWr(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') triggerSearchFromUi(); }}
+              onKeyDown={(e) => {
+                if (isImeComposingEvent(e)) return;
+                if (e.key === 'Enter') triggerSearchFromUi();
+              }}
               placeholder="# Warehouse"
               style={{
                 flex: 1,
@@ -311,9 +327,9 @@ export default function WarehouseView({
                 paddingLeft: '14px',
                 paddingRight: '8px',
                 border: 'none',
+                borderRadius: '5px 0 0 5px',
                 fontSize: '13px',
                 color: '#111827',
-                outline: 'none',
                 backgroundColor: 'transparent',
               }}
             />
@@ -323,10 +339,13 @@ export default function WarehouseView({
                 onClick={handleClearWr}
                 title="Limpiar # Warehouse"
                 aria-label="Limpiar # Warehouse"
+                className="amex-focus-ring"
                 style={{
-                  width: '20px',
-                  height: '20px',
-                  marginRight: '8px',
+                  minWidth: '24px',
+                  minHeight: '24px',
+                  width: '24px',
+                  height: '24px',
+                  marginRight: '6px',
                   flexShrink: 0,
                   borderRadius: '50%',
                   border: 'none',
@@ -339,7 +358,7 @@ export default function WarehouseView({
                   padding: 0,
                 }}
               >
-                <X style={{ width: '12px', height: '12px' }} />
+                <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
               </button>
             )}
             <button
@@ -347,11 +366,13 @@ export default function WarehouseView({
               onClick={triggerSearchFromUi}
               title="Buscar por # Warehouse"
               aria-label="Buscar por # Warehouse"
+              className="amex-focus-ring"
               style={{
                 width: '42px',
                 height: '100%',
                 flexShrink: 0,
                 border: 'none',
+                borderRadius: '0 5px 5px 0',
                 borderLeft: filterWr.trim() ? '1px solid #fed7aa' : '1px solid #e2e8f0',
                 backgroundColor: filterWr.trim() ? '#fff3e0' : '#f8fafc',
                 color: filterWr.trim() ? '#ff5722' : '#64748b',
@@ -374,29 +395,39 @@ export default function WarehouseView({
                 e.currentTarget.style.color = hasText ? '#ff5722' : '#64748b';
               }}
             >
-              <Search style={{ width: '16px', height: '16px' }} />
+              <Search style={{ width: '16px', height: '16px' }} aria-hidden="true" />
             </button>
           </div>
 
           {/* Input # Tracking */}
           <div
             style={{
+              position: 'relative',
               display: 'flex',
               alignItems: 'center',
               height: '42px',
               borderRadius: '6px',
               border: '1px solid #d1d5db',
               backgroundColor: '#ffffff',
-              overflow: 'hidden',
               transition: 'border-color 0.15s ease',
             }}
           >
+            <label htmlFor="wh-filter-tracking" className="visually-hidden">
+              Número de Tracking
+            </label>
             <input
-              type="text"
+              id="wh-filter-tracking"
+              type="search"
+              spellCheck={false}
+              autoCorrect="off"
               enterKeyHint="search"
+              className="amex-input [&::-webkit-search-cancel-button]:appearance-none"
               value={filterTracking}
               onChange={(e) => setFilterTracking(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') triggerSearchFromUi(); }}
+              onKeyDown={(e) => {
+                if (isImeComposingEvent(e)) return;
+                if (e.key === 'Enter') triggerSearchFromUi();
+              }}
               placeholder="# Tracking"
               style={{
                 flex: 1,
@@ -405,9 +436,9 @@ export default function WarehouseView({
                 paddingLeft: '14px',
                 paddingRight: '8px',
                 border: 'none',
+                borderRadius: '5px 0 0 5px',
                 fontSize: '13px',
                 color: '#111827',
-                outline: 'none',
                 backgroundColor: 'transparent',
               }}
             />
@@ -417,10 +448,13 @@ export default function WarehouseView({
                 onClick={handleClearTracking}
                 title="Limpiar # Tracking"
                 aria-label="Limpiar # Tracking"
+                className="amex-focus-ring"
                 style={{
-                  width: '20px',
-                  height: '20px',
-                  marginRight: '8px',
+                  minWidth: '24px',
+                  minHeight: '24px',
+                  width: '24px',
+                  height: '24px',
+                  marginRight: '6px',
                   flexShrink: 0,
                   borderRadius: '50%',
                   border: 'none',
@@ -433,7 +467,7 @@ export default function WarehouseView({
                   padding: 0,
                 }}
               >
-                <X style={{ width: '12px', height: '12px' }} />
+                <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
               </button>
             )}
             <button
@@ -441,11 +475,13 @@ export default function WarehouseView({
               onClick={triggerSearchFromUi}
               title="Buscar por # Tracking"
               aria-label="Buscar por # Tracking"
+              className="amex-focus-ring"
               style={{
                 width: '42px',
                 height: '100%',
                 flexShrink: 0,
                 border: 'none',
+                borderRadius: '0 5px 5px 0',
                 borderLeft: filterTracking.trim() ? '1px solid #fed7aa' : '1px solid #e2e8f0',
                 backgroundColor: filterTracking.trim() ? '#fff3e0' : '#f8fafc',
                 color: filterTracking.trim() ? '#ff5722' : '#64748b',
@@ -468,13 +504,17 @@ export default function WarehouseView({
                 e.currentTarget.style.color = hasText ? '#ff5722' : '#64748b';
               }}
             >
-              <Search style={{ width: '16px', height: '16px' }} />
+              <Search style={{ width: '16px', height: '16px' }} aria-hidden="true" />
             </button>
           </div>
 
           {/* Buscador Integrado en Campo — Catálogo de Consignatarios */}
           <div ref={consignatarioDropdownRef} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <label htmlFor="wh-filter-consignatario" className="visually-hidden">
+              Consignatario
+            </label>
             <Users
+              aria-hidden="true"
               style={{
                 position: 'absolute',
                 left: '12px',
@@ -486,14 +526,17 @@ export default function WarehouseView({
               }}
             />
             <input
+              id="wh-filter-consignatario"
               ref={consignatarioInputRef}
               type="text"
               enterKeyHint="search"
               role="combobox"
               aria-expanded={isConsignatarioFilterOpen}
               aria-autocomplete="list"
+              aria-controls={isConsignatarioFilterOpen ? 'wh-consignatario-listbox' : undefined}
               aria-label="Buscar consignatario"
               autoComplete="off"
+              className="amex-input"
               value={displayedConsignatarioValue}
               onFocus={(e) => {
                 setIsConsignatarioFilterOpen(true);
@@ -519,6 +562,7 @@ export default function WarehouseView({
                 }
               }}
               onKeyDown={(e) => {
+                if (isImeComposingEvent(e)) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   if (!isLoadingConsignatarioOptions) {
@@ -546,7 +590,7 @@ export default function WarehouseView({
                 width: '100%',
                 height: '42px',
                 paddingLeft: '38px',
-                paddingRight: displayedConsignatarioValue ? '60px' : '36px',
+                paddingRight: displayedConsignatarioValue ? '64px' : '36px',
                 borderRadius: '6px',
                 border: isConsignatarioFilterOpen
                   ? '1px solid #2563eb'
@@ -557,7 +601,6 @@ export default function WarehouseView({
                 fontWeight: hasSelectedConsignatarioStyle ? 700 : 400,
                 color: hasSelectedConsignatarioStyle ? '#1e3a8a' : '#111827',
                 backgroundColor: hasSelectedConsignatarioStyle && !isConsignatarioFilterOpen ? '#eff6ff' : '#ffffff',
-                outline: 'none',
                 transition: 'border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease',
                 boxShadow: isConsignatarioFilterOpen ? '0 0 0 3px rgba(37, 99, 235, 0.12)' : 'none',
                 textOverflow: 'ellipsis',
@@ -581,11 +624,14 @@ export default function WarehouseView({
                 }}
                 title={isEditingConsignatario ? 'Limpiar texto de búsqueda' : 'Quitar filtro de consignatario'}
                 aria-label={isEditingConsignatario ? 'Limpiar texto de búsqueda' : 'Quitar filtro de consignatario'}
+                className="amex-focus-ring"
                 style={{
                   position: 'absolute',
                   right: '32px',
-                  width: '20px',
-                  height: '20px',
+                  minWidth: '24px',
+                  minHeight: '24px',
+                  width: '24px',
+                  height: '24px',
                   borderRadius: '50%',
                   border: 'none',
                   backgroundColor: hasSelectedConsignatarioStyle ? '#dbeafe' : '#f1f5f9',
@@ -597,7 +643,7 @@ export default function WarehouseView({
                   padding: 0,
                 }}
               >
-                <X style={{ width: '12px', height: '12px' }} />
+                <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
               </button>
             )}
 
@@ -631,6 +677,7 @@ export default function WarehouseView({
               }}
             >
               <ChevronDown
+                aria-hidden="true"
                 style={{
                   width: '16px',
                   height: '16px',
@@ -642,6 +689,7 @@ export default function WarehouseView({
 
             {isConsignatarioFilterOpen && (
               <div
+                id="wh-consignatario-listbox"
                 style={{
                   position: 'absolute',
                   top: '46px',
@@ -793,8 +841,13 @@ export default function WarehouseView({
 
         {/* Fila 2: Selects de Tipo y Estado */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
+          <div style={{ position: 'relative' }}>
+            <label htmlFor="wh-filter-tipo" className="visually-hidden">
+              Tipo de Paquete
+            </label>
             <select
+              id="wh-filter-tipo"
+              className="amex-input"
               value={filterTipo}
               onChange={(e) => {
                 setFilterTipo(e.target.value);
@@ -808,7 +861,6 @@ export default function WarehouseView({
                 border: '1px solid #d1d5db',
                 fontSize: '13px',
                 color: '#374151',
-                outline: 'none',
                 backgroundColor: '#ffffff',
                 cursor: 'pointer',
               }}
@@ -820,8 +872,13 @@ export default function WarehouseView({
             </select>
           </div>
 
-          <div>
+          <div style={{ position: 'relative' }}>
+            <label htmlFor="wh-filter-estado" className="visually-hidden">
+              Estado
+            </label>
             <select
+              id="wh-filter-estado"
+              className="amex-input"
               value={filterEstado}
               onChange={(e) => {
                 const val = e.target.value;
@@ -843,7 +900,6 @@ export default function WarehouseView({
                 border: '1px solid #d1d5db',
                 fontSize: '13px',
                 color: '#374151',
-                outline: 'none',
                 backgroundColor: '#ffffff',
                 cursor: 'pointer',
               }}
@@ -862,7 +918,7 @@ export default function WarehouseView({
             type="button"
             onClick={triggerSearchFromUi}
             disabled={isSearching}
-            className="w-auto"
+            className="w-auto amex-focus-ring"
             style={{
               backgroundColor: isSearching ? '#374151' : '#1e2229',
               color: '#ffffff',
@@ -885,7 +941,7 @@ export default function WarehouseView({
           >
             {isSearching ? (
               <>
-                <RefreshCw style={{ width: '13px', height: '13px', animation: 'spin 1s linear infinite' }} />
+                <RefreshCw style={{ width: '13px', height: '13px', animation: 'spin 1s linear infinite' }} aria-hidden="true" />
                 <span>BUSCANDO...</span>
               </>
             ) : (
@@ -919,8 +975,9 @@ export default function WarehouseView({
 
           <button
             type="button"
+            aria-expanded={showAdvancedFilters}
             onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            className="w-auto"
+            className="w-auto amex-focus-ring"
             style={{
               backgroundColor: showAdvancedFilters || advancedFiltersCount > 0 ? '#fff7ed' : '#ffffff',
               color: showAdvancedFilters || advancedFiltersCount > 0 ? '#c2410c' : '#374151',
@@ -939,7 +996,7 @@ export default function WarehouseView({
               transition: 'all 0.15s ease',
             }}
           >
-            <SlidersHorizontal style={{ width: '14px', height: '14px', color: showAdvancedFilters || advancedFiltersCount > 0 ? '#ea580c' : '#4b5563' }} />
+            <SlidersHorizontal style={{ width: '14px', height: '14px', color: showAdvancedFilters || advancedFiltersCount > 0 ? '#ea580c' : '#4b5563' }} aria-hidden="true" />
             <span>FILTROS Y FECHAS</span>
             {advancedFiltersCount > 0 && (
               <span
@@ -958,6 +1015,7 @@ export default function WarehouseView({
               </span>
             )}
             <ChevronDown
+              aria-hidden="true"
               style={{
                 width: '13px',
                 height: '13px',
@@ -972,7 +1030,7 @@ export default function WarehouseView({
             <button
               type="button"
               onClick={handleClearFilters}
-              className="w-full sm:w-auto"
+              className="w-full sm:w-auto amex-focus-ring"
               style={{
                 backgroundColor: '#ffffff',
                 color: '#4b5563',
@@ -990,7 +1048,7 @@ export default function WarehouseView({
                 transition: 'all 0.15s ease',
               }}
             >
-              <FilterX style={{ width: '14px', height: '14px', color: '#6b7280' }} />
+              <FilterX style={{ width: '14px', height: '14px', color: '#6b7280' }} aria-hidden="true" />
               <span>LIMPIAR TODO</span>
             </button>
           )}
@@ -1032,7 +1090,8 @@ export default function WarehouseView({
                   type="button"
                   onClick={handleClearWr}
                   aria-label="Quitar filtro WR"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1045,7 +1104,8 @@ export default function WarehouseView({
                   type="button"
                   onClick={handleClearTracking}
                   aria-label="Quitar filtro Tracking"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1058,7 +1118,8 @@ export default function WarehouseView({
                   type="button"
                   onClick={() => { setFilterConsignatario(''); setCurrentPage(1); }}
                   aria-label="Quitar filtro Cliente"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1071,7 +1132,8 @@ export default function WarehouseView({
                   type="button"
                   onClick={() => { setFilterTipo(''); setCurrentPage(1); }}
                   aria-label="Quitar filtro Tipo"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1084,7 +1146,8 @@ export default function WarehouseView({
                   type="button"
                   onClick={() => { setFilterEstado(''); setCurrentPage(1); }}
                   aria-label="Quitar filtro Estado"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1092,12 +1155,13 @@ export default function WarehouseView({
             )}
             {(filterFechaDesde.trim() || filterFechaHasta.trim()) && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                📅 {filterFechaTipo === 'actualizado_en' ? 'Modificado' : 'Registro'}: {formatLimaDateRangeSummary(filterFechaDesde, filterFechaHasta).detailLabel}
+                <span aria-hidden="true">📅</span> {filterFechaTipo === 'actualizado_en' ? 'Modificado' : 'Registro'}: {formatLimaDateRangeSummary(filterFechaDesde, filterFechaHasta).detailLabel}
                 <button
                   type="button"
                   onClick={() => { applyDatePreset('all'); setCurrentPage(1); }}
                   aria-label="Quitar filtro Fecha"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1105,12 +1169,13 @@ export default function WarehouseView({
             )}
             {(filterPesoMin.trim() || filterPesoMax.trim()) && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                ⚖ Peso: {formatWeightRangeSummary(filterPesoMin, filterPesoMax) || `${filterPesoMin || '0'} a ${filterPesoMax || '∞'} kg`}
+                <span aria-hidden="true">⚖</span> Peso: {formatWeightRangeSummary(filterPesoMin, filterPesoMax) || `${filterPesoMin || '0'} a ${filterPesoMax || '∞'} kg`}
                 <button
                   type="button"
                   onClick={() => { setFilterPesoMin(''); setFilterPesoMax(''); setCurrentPage(1); }}
                   aria-label="Quitar filtro Peso"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1118,12 +1183,13 @@ export default function WarehouseView({
             )}
             {filterSortBy !== DEFAULT_PACKAGE_SORT && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                ↕ Orden: {getPackageSortOption(filterSortBy).label}
+                <span aria-hidden="true">↕</span> Orden: {getPackageSortOption(filterSortBy).label}
                 <button
                   type="button"
                   onClick={() => { setFilterSortBy(DEFAULT_PACKAGE_SORT); setCurrentPage(1); }}
                   aria-label="Restablecer orden predeterminado"
-                  style={{ background: 'none', border: 'none', padding: '1px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  className="amex-focus-ring"
+                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
@@ -1131,7 +1197,7 @@ export default function WarehouseView({
             )}
           </div>
         )}
-      </div>
+      </search>
 
       {fetchError && (
         <div
@@ -1158,6 +1224,7 @@ export default function WarehouseView({
           <button
             type="button"
             onClick={onRetryFetch}
+            className="amex-focus-ring"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -1200,7 +1267,7 @@ export default function WarehouseView({
 
         <div className="flex md:hidden items-center justify-between px-4 py-2.5 bg-[#f8fafc] border-b border-gray-200 text-xs">
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#374151' }}>
-            <ArrowRightLeft style={{ width: '13px', height: '13px', color: '#ff5722' }} />
+            <ArrowRightLeft style={{ width: '13px', height: '13px', color: '#ff5722' }} aria-hidden="true" />
             <span>Desliza para ver más datos</span>
           </div>
           <span style={{ fontSize: '11px', color: '#9ca3af', fontWeight: 500 }}>
@@ -1224,19 +1291,26 @@ export default function WarehouseView({
           </div>
         )}
 
-        <div style={{ overflowX: 'auto', width: '100%', WebkitOverflowScrolling: 'touch' }}>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Tabla de paquetes Warehouse"
+          className="amex-table-scroll"
+          style={{ width: '100%', WebkitOverflowScrolling: 'touch' }}
+        >
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+            <caption className="visually-hidden">Listado de paquetes en Warehouse</caption>
             <thead>
               <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '1px solid #e5e7eb', color: '#4b5563', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                <th style={{ padding: '12px 14px', minWidth: '120px' }}>WR</th>
-                <th style={{ padding: '12px 14px', minWidth: '145px' }}># TRACKING</th>
-                <th style={{ padding: '12px 14px', minWidth: '190px' }}>CLIENTE</th>
-                <th style={{ padding: '12px 14px', minWidth: '85px' }}>TIPO</th>
-                <th style={{ padding: '12px 14px', minWidth: '95px' }}>PESO(KG)</th>
-                <th style={{ padding: '12px 14px', minWidth: '135px' }}>ESTADO</th>
-                <th style={{ padding: '12px 14px', minWidth: '110px' }}>REGISTRADO</th>
-                <th style={{ padding: '12px 14px', minWidth: '110px' }}>MODIFICADO</th>
-                <th style={{ padding: '12px 14px', minWidth: '130px', textAlign: 'center' }}>DOCUMENTOS</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '120px' }}>WR</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '145px' }}># TRACKING</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '190px' }}>CLIENTE</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '85px' }}>TIPO</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '95px' }}>PESO(KG)</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '135px' }}>ESTADO</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '110px' }}>REGISTRADO</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '110px' }}>MODIFICADO</th>
+                <th scope="col" style={{ padding: '12px 14px', minWidth: '130px', textAlign: 'center' }}>DOCUMENTOS</th>
               </tr>
             </thead>
 
@@ -1247,7 +1321,7 @@ export default function WarehouseView({
                 <tr>
                   <td colSpan={9} style={{ padding: '60px 16px', textAlign: 'center', color: '#6b7280' }}>
                     <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                      <Package style={{ width: '36px', height: '36px', color: '#d1d5db' }} />
+                      <Package style={{ width: '36px', height: '36px', color: '#d1d5db' }} aria-hidden="true" />
                       <span style={{ fontSize: '14px', fontWeight: 700, color: '#374151' }}>No se encontraron paquetes registrados</span>
                       <span style={{ fontSize: '12px', color: '#9ca3af' }}>Intenta ajustar los filtros de búsqueda o consulta tu número de Warehouse.</span>
                     </div>
@@ -1298,6 +1372,7 @@ export default function WarehouseView({
                         {pkg.tib_imagen_url ? (
                           <button
                             type="button"
+                            className="amex-focus-ring"
                             onClick={() => {
                               onSelectPhoto({ url: pkg.tib_imagen_url!, wr: pkg.numero_recibo_bodega });
                               trackPortalEvent({
@@ -1322,7 +1397,7 @@ export default function WarehouseView({
                             }}
                             title="Ver foto tomada en bodega Miami"
                           >
-                            <Camera style={{ width: '14px', height: '14px', color: '#ea580c' }} />
+                            <Camera style={{ width: '14px', height: '14px', color: '#ea580c' }} aria-hidden="true" />
                             <span>Ver imagen</span>
                           </button>
                         ) : (
@@ -1340,7 +1415,7 @@ export default function WarehouseView({
                               gap: '6px',
                             }}
                           >
-                            <Camera style={{ width: '14px', height: '14px', opacity: 0.5 }} />
+                            <Camera style={{ width: '14px', height: '14px', opacity: 0.5 }} aria-hidden="true" />
                             <span>Sin imagen</span>
                           </span>
                         )}

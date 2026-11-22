@@ -241,6 +241,10 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         }}
       >
+        <a href="#main-content" className="skip-link">
+          Saltar al contenido principal
+        </a>
+
         <PortalHeader
           user={user}
           isSuperadmin={isSuperadmin}
@@ -255,7 +259,9 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         />
 
         <main
-          className="px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:px-10"
+          id="main-content"
+          tabIndex={-1}
+          className="px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:px-10 focus:outline-none"
           style={{
             maxWidth: '1400px',
             width: '100%',

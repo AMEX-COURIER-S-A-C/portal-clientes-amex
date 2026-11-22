@@ -14,8 +14,10 @@ import {
   Plus,
 } from 'lucide-react';
 import { cleanExactString } from '@/lib/portal/keywords';
+import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
 import { ClientePortalItem, KeywordsPopoverStyle, TibCatalogClient } from '@/lib/portal/types';
+import NativeModalDialog from '@/components/ui/NativeModalDialog';
 import TibConsigneeSearchInput from './TibConsigneeSearchInput';
 import MatchingPreviewBox from './MatchingPreviewBox';
 
@@ -237,55 +239,31 @@ export default function AdminClientModals({
       groupKeywordInput.trim()
   );
 
-  const handleBackdropClick = () => {
-    if (isCreatingClient) return;
-    if (isTibDropdownOpen) {
-      setIsTibDropdownOpen(false);
-      return;
-    }
-    if (!hasUnsavedDraft || createClientSuccess) {
-      onCloseAddClientModal();
-    }
-  };
-
+  const isDeactivatingClient = Boolean(clientToDeactivate && isTogglingActiveId === clientToDeactivate.id);
+  const isSendingReset = Boolean(clientToReset && resendingEmail === clientToReset.email);
   const showCloseLabel = Boolean(createClientSuccess && !hasUnsavedDraft);
 
   return (
     <>
       {/* Modal de Agregar Usuario Cliente (Solo Superadmin) */}
-      {isAddClientOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-client-modal-title"
-          onClick={handleBackdropClick}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 100,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(15, 23, 42, 0.72)',
-            backdropFilter: 'blur(4px)',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-              maxWidth: '600px',
-              width: '100%',
-              maxHeight: '90dvh',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              position: 'relative',
-            }}
-          >
+      <NativeModalDialog
+        open={isAddClientOpen}
+        onClose={() => {
+          if (isCreatingClient) return;
+          setIsTibDropdownOpen(false);
+          onCloseAddClientModal();
+        }}
+        ariaLabelledBy="add-client-modal-title"
+        preventClose={isCreatingClient}
+        closeOnBackdropClick={!isTibDropdownOpen && (!hasUnsavedDraft || Boolean(createClientSuccess))}
+        maxWidth="600px"
+        borderRadius="14px"
+        panelStyle={{
+          display: 'flex',
+          flexDirection: 'column',
+          position: 'relative',
+        }}
+      >
             {/* Cabecera fija del modal */}
             <div
               style={{
@@ -382,7 +360,7 @@ export default function AdminClientModals({
                       gap: '8px',
                     }}
                   >
-                    <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981', flexShrink: 0, marginTop: '1px' }} />
+                    <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
                     <span>{createClientSuccess}</span>
                   </div>
                 )}
@@ -403,7 +381,7 @@ export default function AdminClientModals({
                       gap: '8px',
                     }}
                   >
-                    <AlertCircle style={{ width: '18px', height: '18px', color: '#ef4444', flexShrink: 0, marginTop: '1px' }} />
+                    <AlertCircle style={{ width: '18px', height: '18px', color: '#ef4444', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
                     <span>{createClientError}</span>
                   </div>
                 )}
@@ -420,6 +398,7 @@ export default function AdminClientModals({
                     ref={nombreInputRef}
                     type="text"
                     required
+                    autoComplete="name"
                     disabled={isCreatingClient}
                     value={newClientNombre}
                     onChange={(e) => {
@@ -455,6 +434,10 @@ export default function AdminClientModals({
                     ref={emailInputRef}
                     type="email"
                     required
+                    autoComplete="email"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="none"
                     disabled={isCreatingClient}
                     value={newClientEmail}
                     onChange={(e) => {
@@ -486,7 +469,7 @@ export default function AdminClientModals({
                     gap: '10px',
                   }}
                 >
-                  <ShieldCheck style={{ width: '18px', height: '18px', color: '#16a34a', flexShrink: 0, marginTop: '2px' }} />
+                  <ShieldCheck style={{ width: '18px', height: '18px', color: '#16a34a', flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
                   <div style={{ fontSize: '12px', color: '#166534', lineHeight: 1.45 }}>
                     <strong>Activación sin contraseña en panel:</strong> Al registrar al cliente, AMEX enviará automáticamente un correo oficial con su enlace seguro para que defina su propia contraseña.
                   </div>
@@ -595,10 +578,16 @@ export default function AdminClientModals({
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <input
                       type="text"
+                      aria-label="Añadir variación manual de consignatario"
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCorrect="off"
+                      autoCapitalize="none"
                       disabled={isCreatingClient}
                       value={manualKeywordInput}
                       onChange={(e) => setManualKeywordInput(e.target.value)}
                       onKeyDown={(e) => {
+                        if (isImeComposingEvent(e)) return;
                         if (e.key === 'Enter' || e.key === ',') {
                           e.preventDefault();
                           handleAddManualKeywords();
@@ -660,7 +649,9 @@ export default function AdminClientModals({
                 >
                   <button
                     type="button"
+                    aria-expanded={showAgencySection || newClientGroupKeywordsList.length > 0}
                     onClick={() => setShowAgencySection((v) => !v)}
+                    className="amex-focus-ring"
                     style={{
                       width: '100%',
                       background: 'none',
@@ -720,9 +711,10 @@ export default function AdminClientModals({
                                 disabled={isCreatingClient}
                                 onClick={() => handleRemoveGroupKeywordChip(idx)}
                                 aria-label={`Quitar sigla ${kw}`}
-                                style={{ background: 'none', border: 'none', color: '#6b21a8', cursor: 'pointer', padding: '1px', display: 'inline-flex' }}
+                                className="amex-focus-ring"
+                                style={{ background: 'none', border: 'none', color: '#6b21a8', cursor: 'pointer', padding: '1px', display: 'inline-flex', borderRadius: '4px' }}
                               >
-                                <X style={{ width: '12px', height: '12px' }} />
+                                <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                               </button>
                             </span>
                           ))}
@@ -732,10 +724,16 @@ export default function AdminClientModals({
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                         <input
                           type="text"
+                          aria-label="Añadir sigla o prefijo de agencia"
+                          autoComplete="off"
+                          spellCheck={false}
+                          autoCorrect="off"
+                          autoCapitalize="none"
                           disabled={isCreatingClient}
                           value={groupKeywordInput}
                           onChange={(e) => setGroupKeywordInput(e.target.value)}
                           onKeyDown={(e) => {
+                            if (isImeComposingEvent(e)) return;
                             if (e.key === 'Enter' || e.key === ',') {
                               e.preventDefault();
                               handleAddGroupKeywords();
@@ -758,6 +756,7 @@ export default function AdminClientModals({
                           type="button"
                           disabled={isCreatingClient || !groupKeywordInput.trim()}
                           onClick={() => handleAddGroupKeywords()}
+                          className="amex-focus-ring"
                           style={{
                             height: '35px',
                             padding: '0 12px',
@@ -773,7 +772,7 @@ export default function AdminClientModals({
                             gap: '4px',
                           }}
                         >
-                          <Plus style={{ width: '13px', height: '13px' }} />
+                          <Plus style={{ width: '13px', height: '13px' }} aria-hidden="true" />
                           <span>Añadir sigla</span>
                         </button>
                       </div>
@@ -851,55 +850,35 @@ export default function AdminClientModals({
                     gap: '6px',
                   }}
                 >
-                  {isCreatingClient ? (
-                    <>
-                      <div style={{ width: '14px', height: '14px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-                      <span>Creando cuenta...</span>
-                    </>
-                  ) : (
-                    <span>Guardar y Vincular Paquetes</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                    {isCreatingClient ? (
+                      <>
+                        <div aria-hidden="true" style={{ width: '14px', height: '14px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                        <span>Creando cuenta...</span>
+                      </>
+                    ) : (
+                      <span>Guardar y Vincular Paquetes</span>
+                    )}
+                  </button>
+                </div>
+              </form>
+      </NativeModalDialog>
 
       {/* Modal Confirmación de Desactivación de Cuenta */}
-      {clientToDeactivate && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            if (isTogglingActiveId !== clientToDeactivate.id) {
-              setClientToDeactivate(null);
-            }
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 110,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(4px)',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-              maxWidth: '460px',
-              width: '100%',
-              padding: '24px',
-              position: 'relative',
-            }}
-          >
+      <NativeModalDialog
+        open={Boolean(clientToDeactivate)}
+        onClose={() => {
+          if (!isDeactivatingClient) {
+            setClientToDeactivate(null);
+          }
+        }}
+        ariaLabelledBy="deactivate-client-modal-title"
+        preventClose={isDeactivatingClient}
+        maxWidth="460px"
+        borderRadius="14px"
+        padding="24px"
+      >
+        {clientToDeactivate && (
+          <>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
               <div
                 style={{
@@ -914,10 +893,10 @@ export default function AdminClientModals({
                   flexShrink: 0,
                 }}
               >
-                <Ban style={{ width: '22px', height: '22px' }} />
+                <Ban style={{ width: '22px', height: '22px' }} aria-hidden="true" />
               </div>
               <div>
-                <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#111827', margin: 0 }}>
+                <h3 id="deactivate-client-modal-title" style={{ fontSize: '16px', fontWeight: 800, color: '#111827', margin: 0 }}>
                   Desactivar Cuenta de Cliente
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>
@@ -938,8 +917,10 @@ export default function AdminClientModals({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
+                autoFocus
                 onClick={() => setClientToDeactivate(null)}
-                disabled={isTogglingActiveId === clientToDeactivate.id}
+                disabled={isDeactivatingClient}
+                className="amex-focus-ring"
                 style={{
                   padding: '9px 16px',
                   borderRadius: '6px',
@@ -948,7 +929,7 @@ export default function AdminClientModals({
                   color: '#4b5563',
                   fontSize: '13px',
                   fontWeight: 600,
-                  cursor: 'pointer',
+                  cursor: isDeactivatingClient ? 'not-allowed' : 'pointer',
                 }}
               >
                 Cancelar
@@ -957,7 +938,8 @@ export default function AdminClientModals({
               <button
                 type="button"
                 onClick={() => handleToggleClientActive(clientToDeactivate.id, false)}
-                disabled={isTogglingActiveId === clientToDeactivate.id}
+                disabled={isDeactivatingClient}
+                className="amex-focus-ring"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -969,26 +951,26 @@ export default function AdminClientModals({
                   color: '#ffffff',
                   fontSize: '13px',
                   fontWeight: 700,
-                  cursor: isTogglingActiveId === clientToDeactivate.id ? 'not-allowed' : 'pointer',
+                  cursor: isDeactivatingClient ? 'not-allowed' : 'pointer',
                   boxShadow: '0 2px 4px rgba(220, 38, 38, 0.25)',
                 }}
               >
-                {isTogglingActiveId === clientToDeactivate.id ? (
+                {isDeactivatingClient ? (
                   <>
-                    <div style={{ width: '12px', height: '12px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                    <div aria-hidden="true" style={{ width: '12px', height: '12px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
                     <span>Desactivando...</span>
                   </>
                 ) : (
                   <>
-                    <Ban style={{ width: '14px', height: '14px' }} />
+                    <Ban style={{ width: '14px', height: '14px' }} aria-hidden="true" />
                     <span>Confirmar Desactivación</span>
                   </>
                 )}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
 
       {/* Popover Flotante de Consignatarios y Siglas Vinculadas */}
       {activeKeywordsClient &&
@@ -1114,37 +1096,21 @@ export default function AdminClientModals({
         )}
 
       {/* Modal Confirmación de Restablecimiento de Contraseña */}
-      {clientToReset && (
-        <div
-          onClick={() => {
-            if (resendingEmail !== clientToReset.email) {
-              setClientToReset(null);
-            }
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 110,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(4px)',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-              maxWidth: '460px',
-              width: '100%',
-              padding: '24px',
-              position: 'relative',
-            }}
-          >
+      <NativeModalDialog
+        open={Boolean(clientToReset)}
+        onClose={() => {
+          if (!isSendingReset) {
+            setClientToReset(null);
+          }
+        }}
+        ariaLabelledBy="reset-password-modal-title"
+        preventClose={isSendingReset}
+        maxWidth="460px"
+        borderRadius="14px"
+        padding="24px"
+      >
+        {clientToReset && (
+          <>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
               <div
                 style={{
@@ -1162,7 +1128,7 @@ export default function AdminClientModals({
                 <KeyRound style={{ width: '22px', height: '22px' }} aria-hidden="true" />
               </div>
               <div>
-                <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#111827', margin: 0 }}>
+                <h3 id="reset-password-modal-title" style={{ fontSize: '16px', fontWeight: 800, color: '#111827', margin: 0 }}>
                   Restablecer Contraseña de Cliente
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>
@@ -1183,8 +1149,10 @@ export default function AdminClientModals({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
+                autoFocus
                 onClick={() => setClientToReset(null)}
-                disabled={resendingEmail === clientToReset.email}
+                disabled={isSendingReset}
+                className="amex-focus-ring"
                 style={{
                   padding: '9px 16px',
                   borderRadius: '6px',
@@ -1193,7 +1161,7 @@ export default function AdminClientModals({
                   color: '#4b5563',
                   fontSize: '13px',
                   fontWeight: 600,
-                  cursor: resendingEmail === clientToReset.email ? 'not-allowed' : 'pointer',
+                  cursor: isSendingReset ? 'not-allowed' : 'pointer',
                 }}
               >
                 Cancelar
@@ -1202,7 +1170,8 @@ export default function AdminClientModals({
               <button
                 type="button"
                 onClick={() => handleResetPassword(clientToReset.email)}
-                disabled={resendingEmail === clientToReset.email}
+                disabled={isSendingReset}
+                className="amex-focus-ring"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1214,13 +1183,13 @@ export default function AdminClientModals({
                   color: '#ffffff',
                   fontSize: '13px',
                   fontWeight: 700,
-                  cursor: resendingEmail === clientToReset.email ? 'not-allowed' : 'pointer',
+                  cursor: isSendingReset ? 'not-allowed' : 'pointer',
                   boxShadow: '0 2px 4px rgba(255, 87, 34, 0.25)',
                 }}
               >
-                {resendingEmail === clientToReset.email ? (
+                {isSendingReset ? (
                   <>
-                    <div style={{ width: '12px', height: '12px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                    <div aria-hidden="true" style={{ width: '12px', height: '12px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
                     <span>Enviando enlace...</span>
                   </>
                 ) : (
@@ -1231,9 +1200,9 @@ export default function AdminClientModals({
                 )}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
     </>
   );
 }
