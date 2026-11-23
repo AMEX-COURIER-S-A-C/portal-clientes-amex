@@ -275,7 +275,8 @@ export default function ConfiguracionPage() {
 
       showToast(
         'success',
-        `Sincronización TIB completa: ${data.sincronizados} paquetes asignados a sus clientes con coincidencia exacta.`
+        data.message ||
+          `Sincronización TIB completa: ${data.sincronizados} paquetes asignados a sus clientes con coincidencia exacta.`
       );
     } catch (err: any) {
       showToast('error', `Error en sincronización: ${err.message}`);

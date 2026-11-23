@@ -7,6 +7,12 @@ export const TIB_MEDIA_BASE_URL = 'https://www.tibcourier.com/global-courier/aja
 export const DEFAULT_TIB_V2_API_URL = 'https://api.tibgrupo.com';
 export const AUTHORIZED_TIB_MEDIA_HOSTS = new Set(['www.tibcourier.com', 'www.tibgrupo.com']);
 
+export function isTibV1Configured(): boolean {
+  const email = (process.env.TIB_API_EMAIL || '').trim();
+  const password = (process.env.TIB_API_PASSWORD || '').trim();
+  return Boolean(email && password);
+}
+
 export function getTibApiCredentials(): { url: string; email: string; password: string } {
   const url = (process.env.TIB_API_URL || DEFAULT_TIB_API_URL).trim();
   const email = (process.env.TIB_API_EMAIL || '').trim();

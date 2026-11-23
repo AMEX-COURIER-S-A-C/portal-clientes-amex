@@ -2,6 +2,7 @@ import { getPortalAdmin } from '@/lib/supabase/portal-admin';
 import { ADMIN_MASTER_EMAIL, isSuperadminEmail } from '@/lib/portal/superadmin';
 import {
   getTibApiCredentials,
+  isTibV1Configured,
   isTibV2Configured,
   normalizeTibWr,
   TIB_MEDIA_BASE_URL,
@@ -12,6 +13,13 @@ import {
   PORTAL_STATUS_PRIORITY,
   type PortalTibStatus,
 } from '@/lib/tib/cargoSystemHelpers';
+import {
+  buildDualSyncSourceSummary,
+  mergeDualTibPackages,
+  normalizeTibDateToIso,
+  type DualTibPackageCandidate,
+  type TibSourceFetchStatus,
+} from '@/lib/tib/dualMerge';
 import { cleanExactString } from '@/lib/portal/keywords';
 import {
   buildPostgrestMatchingOrFilter,
@@ -93,98 +101,48 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
   );
   const superadminId = superadminProfile?.id || null;
 
-  // 2.B. Sincronización en vivo desde TIB API (prioriza TIB v2 Cargo System; fallback a v1 legacy)
+  // 2.B. Sincronización en vivo Dual (consulta TIB v2 Cargo System + TIB v1 Legacy en paralelo y fusiona por WR)
   let updatedFromTibCount = 0;
-  let syncSourceLabel = 'TIB';
+  const tibSources: { v2: TibSourceFetchStatus; v1: TibSourceFetchStatus } = {
+    v2: { configured: isTibV2Configured(), ok: false, count: 0, error: null },
+    v1: { configured: isTibV1Configured(), ok: false, count: 0, error: null },
+  };
+  let sourceSummary = buildDualSyncSourceSummary(tibSources);
+
   if (!isSpecificRegularClient) {
     try {
       const CHUNK = 500;
       const deltaRecordsToUpsert: Record<string, any>[] = [];
       const affectedConsignees = new Set<string>();
+      const mergedMap = new Map<string, DualTibPackageCandidate>();
+      const nowIso = new Date().toISOString();
 
-      if (isTibV2Configured()) {
-        syncSourceLabel = 'TIB Cargo System v2';
+      const fetchV2Candidates = async (): Promise<DualTibPackageCandidate[]> => {
         const cargoClient = createCargoSystemClient();
         const { packages: v2Map } = await cargoClient.fetchNormalizedPackages({
           statuses: CARGO_SYNC_STATUSES,
         });
-
-        if (v2Map.size > 0) {
-          const wrList = Array.from(v2Map.keys());
-          const existingMap = new Map<string, any>();
-
-          for (let i = 0; i < wrList.length; i += CHUNK) {
-            const slice = wrList.slice(i, i + CHUNK);
-            const { data: existingRows } = await portalAdmin
-              .from('paquetes_portal')
-              .select('numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen')
-              .in('numero_recibo_bodega', slice);
-
-            for (const row of existingRows || []) {
-              existingMap.set(row.numero_recibo_bodega, row);
-            }
-          }
-
-          for (const [canonicalWr, item] of v2Map.entries()) {
-            const existing = existingMap.get(canonicalWr);
-            const newConsignee = item.nombreConsignatario;
-            const newTracking = item.tracking;
-            const newWeight = item.pesoKg;
-            const newTipo = item.tipoEmpaque;
-            const newImgUrl = item.tibImagenUrl || existing?.tib_imagen_url || null;
-            const newTicketUrl = item.tibTicketPdfUrl || existing?.tib_ticket_pdf_url || null;
-            const newUbicacion = item.ubicacionAlmacen || existing?.ubicacion_almacen || null;
-
-            const existingStatusRaw = String(existing?.estado_tib || '').trim().toUpperCase() as PortalTibStatus;
-            const existingPrio = PORTAL_STATUS_PRIORITY[existingStatusRaw] || 0;
-            const incomingPrio = PORTAL_STATUS_PRIORITY[item.estadoTib] || 1;
-            const resolvedStatus: PortalTibStatus =
-              existing && existingPrio > incomingPrio ? existingStatusRaw : item.estadoTib;
-
-            const isNew = !existing;
-            const isModified =
-              existing &&
-              (cleanExactString(existing.nombre_consignatario) !== cleanExactString(newConsignee) ||
-                cleanExactString(existing.tracking) !== cleanExactString(newTracking) ||
-                Number(existing.peso_kg || 0).toFixed(2) !== Number(newWeight).toFixed(2) ||
-                cleanExactString(existing.tipo_empaque) !== cleanExactString(newTipo) ||
-                cleanExactString(existing.estado_tib) !== cleanExactString(resolvedStatus) ||
-                (existing.tib_imagen_url || null) !== newImgUrl ||
-                (existing.tib_ticket_pdf_url || null) !== newTicketUrl ||
-                cleanExactString(existing.ubicacion_almacen) !== cleanExactString(newUbicacion));
-
-            if (isNew || isModified) {
-              const targetEmail = existing?.usuario_email || ADMIN_MASTER_EMAIL;
-              const recordObj: Record<string, any> = {
-                numero_recibo_bodega: canonicalWr,
-                tracking: newTracking,
-                nombre_consignatario: newConsignee,
-                usuario_email: targetEmail,
-                tipo_empaque: newTipo,
-                peso_kg: newWeight,
-                estado_tib: resolvedStatus,
-                estado_amex: 'en_almacen',
-                tib_imagen_url: newImgUrl,
-                tib_ticket_pdf_url: newTicketUrl,
-                ubicacion_almacen: newUbicacion,
-                creado_en: existing?.creado_en || item.creadoEn,
-                actualizado_en: new Date().toISOString(),
-              };
-
-              if (hasUsuarioIdColumn && targetEmail === ADMIN_MASTER_EMAIL && superadminId) {
-                recordObj.usuario_id = superadminId;
-              }
-
-              deltaRecordsToUpsert.push(recordObj);
-              if (newConsignee) affectedConsignees.add(cleanExactString(newConsignee));
-              if (existing?.nombre_consignatario) {
-                affectedConsignees.add(cleanExactString(existing.nombre_consignatario));
-              }
-            }
-          }
+        const list: DualTibPackageCandidate[] = [];
+        for (const [canonicalWr, item] of v2Map.entries()) {
+          list.push({
+            source: 'tib_v2',
+            canonicalWr,
+            tracking: item.tracking,
+            nombreConsignatario: item.nombreConsignatario,
+            tipoEmpaque: item.tipoEmpaque,
+            pesoKg: item.pesoKg,
+            estadoTib: item.estadoTib,
+            tibImagenUrl: item.tibImagenUrl,
+            tibTicketPdfUrl: item.tibTicketPdfUrl,
+            ubicacionAlmacen: item.ubicacionAlmacen,
+            creadoEn: item.creadoEn,
+            modificadoEn: item.modificadoEn,
+          });
         }
-      } else {
-        syncSourceLabel = 'TIB Legacy v1';
+        return list;
+      };
+
+      const fetchV1Candidates = async (): Promise<DualTibPackageCandidate[]> => {
         const creds = getTibApiCredentials();
         const tibRes = await fetch(creds.url, {
           method: 'POST',
@@ -196,96 +154,174 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
           }),
           signal: AbortSignal.timeout(30000),
         });
+        if (!tibRes.ok) {
+          throw new Error(`HTTP ${tibRes.status} al consultar TIB v1`);
+        }
+        const tibJson = await tibRes.json();
+        const rawRecibidos: RawTibItem[] = Array.isArray(tibJson?.data) ? tibJson.data : [];
+        const list: DualTibPackageCandidate[] = [];
 
-        if (tibRes.ok) {
-          const tibJson = await tibRes.json();
-          const rawRecibidos: RawTibItem[] = Array.isArray(tibJson?.data) ? tibJson.data : [];
+        for (const item of rawRecibidos) {
+          const canonicalWr = normalizeTibWr(item.wr, item.seqwr);
+          if (!canonicalWr) continue;
 
-          if (rawRecibidos.length > 0) {
-            const tibMap = new Map<string, RawTibItem>();
-            for (const item of rawRecibidos) {
-              const canonicalWr = normalizeTibWr(item.wr, item.seqwr);
-              if (canonicalWr) {
-                tibMap.set(canonicalWr, item);
-              }
+          const weightNum = item.weight != null ? parseFloat(String(item.weight)) : 0;
+          const pesoKg = Number.isFinite(weightNum) && weightNum >= 0 ? weightNum : 0;
+          const tibImagenUrl = item.img
+            ? item.img
+                .split(',')
+                .map((p) => p.trim())
+                .filter(Boolean)
+                .map((p) => (p.startsWith('http') ? p : `${TIB_MEDIA_BASE_URL}${p.replace(/^\/+/, '')}`))
+                .join(',')
+            : null;
+          const tibTicketPdfUrl = item.ticket
+            ? item.ticket.startsWith('http')
+              ? item.ticket.trim()
+              : `${TIB_MEDIA_BASE_URL}${item.ticket.replace(/^\/+/, '')}`
+            : null;
+
+          list.push({
+            source: 'tib_v1',
+            canonicalWr,
+            tracking: item.tracking?.trim() || null,
+            nombreConsignatario: (item.nclient || '').trim(),
+            tipoEmpaque: (item.container || item.description || 'CAJA').trim().toUpperCase(),
+            pesoKg,
+            estadoTib: 'RECIBIDO',
+            tibImagenUrl,
+            tibTicketPdfUrl,
+            ubicacionAlmacen: item.rack?.trim() || null,
+            creadoEn: normalizeTibDateToIso(item.fecRegister, nowIso),
+            modificadoEn: item.fecModify ? normalizeTibDateToIso(item.fecModify, nowIso) : null,
+          });
+        }
+        return list;
+      };
+
+      const [v2Settled, v1Settled] = await Promise.allSettled([
+        tibSources.v2.configured ? fetchV2Candidates() : Promise.resolve(null),
+        tibSources.v1.configured ? fetchV1Candidates() : Promise.resolve(null),
+      ]);
+
+      const mergeListIntoMap = (items: DualTibPackageCandidate[]) => {
+        for (const candidate of items) {
+          const existingCandidate = mergedMap.get(candidate.canonicalWr);
+          mergedMap.set(
+            candidate.canonicalWr,
+            existingCandidate ? mergeDualTibPackages(existingCandidate, candidate) : candidate
+          );
+        }
+      };
+
+      if (tibSources.v2.configured) {
+        if (v2Settled.status === 'fulfilled' && Array.isArray(v2Settled.value)) {
+          tibSources.v2.ok = true;
+          tibSources.v2.count = v2Settled.value.length;
+          mergeListIntoMap(v2Settled.value);
+        } else {
+          const reason =
+            v2Settled.status === 'rejected'
+              ? v2Settled.reason instanceof Error
+                ? v2Settled.reason.message
+                : String(v2Settled.reason)
+              : 'Respuesta vacía';
+          tibSources.v2.error = reason;
+          console.warn('[syncTibPackagesToPortal] Aviso TIB v2 (continúa con TIB v1):', reason);
+        }
+      }
+
+      if (tibSources.v1.configured) {
+        if (v1Settled.status === 'fulfilled' && Array.isArray(v1Settled.value)) {
+          tibSources.v1.ok = true;
+          tibSources.v1.count = v1Settled.value.length;
+          mergeListIntoMap(v1Settled.value);
+        } else {
+          const reason =
+            v1Settled.status === 'rejected'
+              ? v1Settled.reason instanceof Error
+                ? v1Settled.reason.message
+                : String(v1Settled.reason)
+              : 'Respuesta vacía';
+          tibSources.v1.error = reason;
+          console.warn('[syncTibPackagesToPortal] Aviso TIB v1 (continúa con TIB v2):', reason);
+        }
+      }
+
+      sourceSummary = buildDualSyncSourceSummary(tibSources);
+
+      if (mergedMap.size > 0) {
+        const wrList = Array.from(mergedMap.keys());
+        const existingMap = new Map<string, any>();
+
+        for (let i = 0; i < wrList.length; i += CHUNK) {
+          const slice = wrList.slice(i, i + CHUNK);
+          const { data: existingRows } = await portalAdmin
+            .from('paquetes_portal')
+            .select(
+              'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
+            )
+            .in('numero_recibo_bodega', slice);
+
+          for (const row of existingRows || []) {
+            existingMap.set(row.numero_recibo_bodega, row);
+          }
+        }
+
+        for (const [canonicalWr, item] of mergedMap.entries()) {
+          const existing = existingMap.get(canonicalWr);
+          const newConsignee = item.nombreConsignatario || existing?.nombre_consignatario || '';
+          const newTracking = item.tracking || existing?.tracking || null;
+          const newWeight = item.pesoKg > 0 ? item.pesoKg : Number(existing?.peso_kg || 0);
+          const newTipo = item.tipoEmpaque || existing?.tipo_empaque || 'CAJA';
+          const newImgUrl = item.tibImagenUrl || existing?.tib_imagen_url || null;
+          const newTicketUrl = item.tibTicketPdfUrl || existing?.tib_ticket_pdf_url || null;
+          const newUbicacion = item.ubicacionAlmacen || existing?.ubicacion_almacen || null;
+
+          const existingStatusRaw = String(existing?.estado_tib || '').trim().toUpperCase() as PortalTibStatus;
+          const existingPrio = PORTAL_STATUS_PRIORITY[existingStatusRaw] || 0;
+          const incomingPrio = PORTAL_STATUS_PRIORITY[item.estadoTib] || 1;
+          const resolvedStatus: PortalTibStatus =
+            existing && existingPrio > incomingPrio ? existingStatusRaw : item.estadoTib;
+
+          const isNew = !existing;
+          const isModified =
+            existing &&
+            (cleanExactString(existing.nombre_consignatario) !== cleanExactString(newConsignee) ||
+              cleanExactString(existing.tracking) !== cleanExactString(newTracking) ||
+              Number(existing.peso_kg || 0).toFixed(2) !== Number(newWeight).toFixed(2) ||
+              cleanExactString(existing.tipo_empaque) !== cleanExactString(newTipo) ||
+              cleanExactString(existing.estado_tib) !== cleanExactString(resolvedStatus) ||
+              (existing.tib_imagen_url || null) !== newImgUrl ||
+              (existing.tib_ticket_pdf_url || null) !== newTicketUrl ||
+              cleanExactString(existing.ubicacion_almacen) !== cleanExactString(newUbicacion));
+
+          if (isNew || isModified) {
+            const targetEmail = existing?.usuario_email || ADMIN_MASTER_EMAIL;
+            const recordObj: Record<string, any> = {
+              numero_recibo_bodega: canonicalWr,
+              tracking: newTracking,
+              nombre_consignatario: newConsignee,
+              usuario_email: targetEmail,
+              tipo_empaque: newTipo,
+              peso_kg: newWeight,
+              estado_tib: resolvedStatus,
+              estado_amex: 'en_almacen',
+              tib_imagen_url: newImgUrl,
+              tib_ticket_pdf_url: newTicketUrl,
+              ubicacion_almacen: newUbicacion,
+              creado_en: existing?.creado_en || item.creadoEn,
+              actualizado_en: new Date().toISOString(),
+            };
+
+            if (hasUsuarioIdColumn && targetEmail === ADMIN_MASTER_EMAIL && superadminId) {
+              recordObj.usuario_id = superadminId;
             }
 
-            const wrList = Array.from(tibMap.keys());
-            const existingMap = new Map<string, any>();
-
-            for (let i = 0; i < wrList.length; i += CHUNK) {
-              const slice = wrList.slice(i, i + CHUNK);
-              const { data: existingRows } = await portalAdmin
-                .from('paquetes_portal')
-                .select('numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en')
-                .in('numero_recibo_bodega', slice);
-
-              for (const row of existingRows || []) {
-                existingMap.set(row.numero_recibo_bodega, row);
-              }
-            }
-
-            for (const [canonicalWr, item] of tibMap.entries()) {
-              const existing = existingMap.get(canonicalWr);
-              const newConsignee = (item.nclient || '').trim();
-              const newTracking = item.tracking?.trim() || null;
-              const weightNum = item.weight != null ? parseFloat(String(item.weight)) : 0;
-              const newWeight = isNaN(weightNum) ? 0 : weightNum;
-              const newTipo = (item.container || item.description || 'CAJA').trim().toUpperCase();
-              const newImgUrl = item.img
-                ? item.img
-                    .split(',')
-                    .map((p) => p.trim())
-                    .filter(Boolean)
-                    .map((p) => (p.startsWith('http') ? p : `${TIB_MEDIA_BASE_URL}${p.replace(/^\/+/, '')}`))
-                    .join(',')
-                : null;
-              const newTicketUrl = item.ticket ? `${TIB_MEDIA_BASE_URL}${item.ticket.replace(/^\/+/, '')}` : null;
-
-              const isNew = !existing;
-              const isModified =
-                existing &&
-                (cleanExactString(existing.nombre_consignatario) !== cleanExactString(newConsignee) ||
-                  cleanExactString(existing.tracking) !== cleanExactString(newTracking) ||
-                  Number(existing.peso_kg || 0).toFixed(2) !== Number(newWeight).toFixed(2) ||
-                  cleanExactString(existing.tipo_empaque) !== cleanExactString(newTipo) ||
-                  (existing.tib_imagen_url || null) !== newImgUrl ||
-                  (existing.tib_ticket_pdf_url || null) !== newTicketUrl);
-
-              if (isNew || isModified) {
-                let parsedDate = new Date().toISOString();
-                if (item.fecRegister) {
-                  const d = new Date(item.fecRegister);
-                  if (!isNaN(d.getTime())) parsedDate = d.toISOString();
-                }
-
-                const targetEmail = existing?.usuario_email || ADMIN_MASTER_EMAIL;
-                const recordObj: Record<string, any> = {
-                  numero_recibo_bodega: canonicalWr,
-                  tracking: newTracking,
-                  nombre_consignatario: newConsignee,
-                  usuario_email: targetEmail,
-                  tipo_empaque: newTipo,
-                  peso_kg: newWeight,
-                  estado_tib: existing?.estado_tib || 'RECIBIDO',
-                  estado_amex: 'en_almacen',
-                  tib_imagen_url: newImgUrl,
-                  tib_ticket_pdf_url: newTicketUrl,
-                  ubicacion_almacen: item.rack?.trim() || null,
-                  creado_en: existing?.creado_en || parsedDate,
-                  actualizado_en: new Date().toISOString(),
-                };
-
-                if (hasUsuarioIdColumn && targetEmail === ADMIN_MASTER_EMAIL && superadminId) {
-                  recordObj.usuario_id = superadminId;
-                }
-
-                deltaRecordsToUpsert.push(recordObj);
-                if (newConsignee) affectedConsignees.add(cleanExactString(newConsignee));
-                if (existing?.nombre_consignatario) {
-                  affectedConsignees.add(cleanExactString(existing.nombre_consignatario));
-                }
-              }
+            deltaRecordsToUpsert.push(recordObj);
+            if (newConsignee) affectedConsignees.add(cleanExactString(newConsignee));
+            if (existing?.nombre_consignatario) {
+              affectedConsignees.add(cleanExactString(existing.nombre_consignatario));
             }
           }
         }
@@ -315,7 +351,7 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
         }
       }
     } catch (liveErr) {
-      console.warn(`[syncTibPackagesToPortal] Aviso en sincronización delta (${syncSourceLabel}):`, liveErr);
+      console.warn(`[syncTibPackagesToPortal] Aviso en sincronización delta (${sourceSummary}):`, liveErr);
     }
   }
 
@@ -533,6 +569,8 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
     count: totalTibCount || 0,
     totalTib: totalTibCount || 0,
     updatedFromTib: updatedFromTibCount,
-    message: `Sincronización y cruce de clientes completado exitosamente (${(totalTibCount || 0).toLocaleString()} paquetes activos, ${updatedFromTibCount} actualizados desde TIB).`,
+    sources: tibSources,
+    sourceSummary,
+    message: `Sincronización TIB completada (${(totalTibCount || 0).toLocaleString()} paquetes activos, ${updatedFromTibCount} actualizados · ${sourceSummary}).`,
   };
 }

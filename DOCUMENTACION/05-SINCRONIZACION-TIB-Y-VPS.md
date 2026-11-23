@@ -1,17 +1,25 @@
-# 05. Sincronización TIB v2, Demonio VPS 24/7 y Correos Automáticos
+# 05. Sincronización Dual TIB (v2 + v1), Demonio VPS 24/7 y Correos Automáticos
 
-## 1. Integración con Cargo System (TIB v2 — `api.tibgrupo.com`)
+## 1. Modo Dual Simultáneo (`api.tibgrupo.com` + `www.tibcourier.com`)
 
-El portal soporta de manera nativa la nueva API **Cargo System (TIB v2)** manteniendo compatibilidad de respaldo con la API legacy v1 (`www.tibcourier.com/api/list-warehouse`) para recuperación o *rollback*.
+El portal opera en **Modo Dual Simultáneo** de forma automática cuando ambas parejas de credenciales están configuradas (`TIB_V2_EMAIL`/`TIB_V2_PASSWORD` para Cargo System v2 y `TIB_API_EMAIL`/`TIB_API_PASSWORD` para TIB Legacy v1). Si TIB vuelve temporalmente al sistema antiguo, migra de vuelta al nuevo o registra paquetes en ambos a la vez, el portal detecta y fusiona todo **sin reconfiguración manual**.
+
+- **Tolerancia a fallos individuales (`Promise.allSettled`):** si cualquiera de las dos APIs está caída, vacía o da timeout, se registra advertencia y el ciclo continúa normalmente con la API disponible.
+- **Fusión inteligente por WR (`lib/tib/dualMerge.ts` y `worker/tib-mirror-daemon.mjs`):**
+  - **Estado irreversible:** siempre gana el estado superior (`ENTREGADO > ENVIADO > RECIBIDO`).
+  - **Datos editables (consignatario, tracking, peso, tipo, rack):** gana la fuente con la fecha de modificación más reciente (equiparando SQL local `-05:00` de v1 con ISO UTC de v2); en empate, prioriza TIB v2.
+  - **Fotos y Tickets PDF:** nunca reemplaza un enlace válido por `null`; preserva fotos y tickets históricos de cualquiera de las dos fuentes.
+- **Preservación total del histórico (`65,022+` WRs):** el escudo *fail-closed* (`hydrateAndPreserveExistingPortalRecords`) corre en **todos** los ciclos (v1, v2 o dual) y el borrado automático (`pruneOrphanPackagesSafely`) permanece desactivado por defecto (solo habilitable manualmente en v1 puro con `ALLOW_LEGACY_PRUNE=true`).
 
 ### Módulos de Integración
 - **Servidor Next.js (`/api/sync-all`):**
-  - `lib/tib/apiClient.ts` — credenciales, detección automática (`isTibV2Configured()`), normalización canónica de WR (`507072` → `WR000507072`) y extracción segura de ID entero (`extractNumericWrId`, evitando el error `HTTP 500 NaN` de TIB v2).
+  - `lib/tib/apiClient.ts` — credenciales (`isTibV1Configured()`, `isTibV2Configured()`), normalización canónica de WR (`507072` → `WR000507072`) y extracción segura de ID entero (`extractNumericWrId`, evitando el error `HTTP 500 NaN` de TIB v2).
+  - `lib/tib/dualMerge.ts` — normalización de timestamps (`parseTibTimestampMs`), fusión pura por WR (`mergeDualTibPackages`) y resumen legible de fuentes (`buildDualSyncSourceSummary`) mostrado en el toast del botón **Sincronizar con API TIB**.
   - `lib/tib/cargoSystemClient.ts` — cliente HTTP autenticado con caché de sesión JWT, renovación automática ante `401` (`POST /user/refresh`) con *fallback* a re-login (`POST /user/login`), reintentos con *backoff* exponencial y descarga autenticada de recibos PDF.
   - `lib/tib/cargoSystemHelpers.ts` — mapeo de estados (`RECEIVED` → `RECIBIDO`; `IN_TRANSIT` / `TEMP_ASSIGNED` / `ASSIGNED` → `ENVIADO`; `DELIVERED` → `ENTREGADO`), limpieza de literales `"null"`/`"undefined"` y validación SSRF de `photoUrl`.
-  - `lib/portal/syncTibToPortal.ts` — sincronización incremental manual que siempre preserva `existing.tib_imagen_url`, `existing.creado_en` y prioridad de estados.
+  - `lib/portal/syncTibToPortal.ts` — sincronización manual dual (`v2 + v1` en paralelo) que preserva `existing.tib_imagen_url`, `existing.tib_ticket_pdf_url`, `existing.creado_en` y prioridad de estados.
 - **Demonio Persistente 24/7 (Hostinger VPS):**
-  - `worker/tib-mirror-daemon.mjs` — proceso autónomo en el contenedor Docker **`amex-tib-mirror`** (`/opt/amex-tib-mirror/tib-mirror-daemon.mjs`).
+  - `worker/tib-mirror-daemon.mjs` — proceso autónomo standalone en el contenedor Docker **`amex-tib-mirror`** (`/opt/amex-tib-mirror/tib-mirror-daemon.mjs`). Al incluir la lógica dual autocontenida, solo requiere copiar el archivo actualizado y reiniciar el contenedor para activar el modo dual (asegurando que `.env` en el VPS tenga tanto `TIB_API_EMAIL`/`TIB_API_PASSWORD` como `TIB_V2_EMAIL`/`TIB_V2_PASSWORD`).
 
 ---
 

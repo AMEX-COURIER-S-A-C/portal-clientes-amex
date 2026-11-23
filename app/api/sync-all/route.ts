@@ -17,6 +17,8 @@ export async function POST(req: Request) {
       total_tib: syncRes.totalTib || 0,
       sincronizados: syncRes.count || 0,
       actualizados_tib: syncRes.updatedFromTib || 0,
+      fuentes_tib: syncRes.sources || undefined,
+      resumen_fuentes: syncRes.sourceSummary || undefined,
       message: syncRes.message || undefined,
     });
   } catch (err: any) {

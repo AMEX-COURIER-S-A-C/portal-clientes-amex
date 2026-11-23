@@ -71,14 +71,19 @@ const PORTAL_SERVICE_KEY =
   '';
 
 const TIB_URL = process.env.TIB_API_URL || 'https://www.tibcourier.com/api/list-warehouse';
-const TIB_EMAIL = process.env.TIB_API_EMAIL || '';
-const TIB_PASSWORD = process.env.TIB_API_PASSWORD || '';
+const TIB_EMAIL = (process.env.TIB_API_EMAIL || '').trim();
+const TIB_PASSWORD = (process.env.TIB_API_PASSWORD || '').trim();
+const HAS_TIB_V1 = Boolean(TIB_EMAIL && TIB_PASSWORD);
 
-// TIB v2 (Cargo System - api.tibgrupo.com): se activa automáticamente si TIB_V2_EMAIL y TIB_V2_PASSWORD están definidos.
+// TIB v2 (Cargo System - api.tibgrupo.com) + TIB v1 Legacy:
+// Si ambas parejas de credenciales existen, el demonio corre en Modo Dual Simultáneo (v2 + v1)
+// consultando ambas APIs en paralelo y fusionando por WR sin necesidad de reconfigurar nada.
 const TIB_V2_BASE_URL = (process.env.TIB_V2_API_URL || 'https://api.tibgrupo.com').trim().replace(/\/+$/, '');
 const TIB_V2_EMAIL = (process.env.TIB_V2_EMAIL || '').trim();
 const TIB_V2_PASSWORD = (process.env.TIB_V2_PASSWORD || '').trim();
-const USE_TIB_V2 = Boolean(TIB_V2_EMAIL && TIB_V2_PASSWORD);
+const HAS_TIB_V2 = Boolean(TIB_V2_EMAIL && TIB_V2_PASSWORD);
+const IS_DUAL_TIB_MODE = HAS_TIB_V1 && HAS_TIB_V2;
+const ALLOW_LEGACY_PRUNE = String(process.env.ALLOW_LEGACY_PRUNE || '').toLowerCase() === 'true';
 const TIB_V2_EXPRESS_LOOKBACK_DAYS = Math.max(1, parseInt(process.env.TIB_V2_EXPRESS_LOOKBACK_DAYS || '7', 10));
 const DISABLE_STARTUP_RECOVERY_EMAILS = String(process.env.DISABLE_STARTUP_RECOVERY_EMAILS || '').toLowerCase() === 'true';
 const DISABLE_EMAIL_NOTIFICATIONS = String(process.env.DISABLE_EMAIL_NOTIFICATIONS || '').toLowerCase() === 'true';
@@ -149,7 +154,164 @@ let isInitialRun = true;
 // -------------------------------------------------------------
 // 3. FUNCIONES AUXILIARES
 // -------------------------------------------------------------
+export function parseTibTimestampMs(raw) {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'null' || lower === 'undefined') return null;
+
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const ms = Date.parse(trimmed);
+    return Number.isNaN(ms) ? null : ms;
+  }
+
+  const sqlMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?)$/);
+  if (sqlMatch) {
+    const ms = Date.parse(`${sqlMatch[1]}T${sqlMatch[2]}-05:00`);
+    return Number.isNaN(ms) ? null : ms;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const ms = Date.parse(`${trimmed}T00:00:00-05:00`);
+    return Number.isNaN(ms) ? null : ms;
+  }
+
+  const fallback = Date.parse(trimmed);
+  return Number.isNaN(fallback) ? null : fallback;
+}
+
+function normalizeTibDateToIso(raw, fallbackIso) {
+  const ms = parseTibTimestampMs(raw);
+  if (ms === null) return fallbackIso;
+  return new Date(ms).toISOString();
+}
+
+function getEntryEffectiveTimestampMs(entry) {
+  return (
+    parseTibTimestampMs(entry?.rawItem?.fecModify) ??
+    parseTibTimestampMs(entry?.rawItem?.fecRegister) ??
+    parseTibTimestampMs(entry?.record?.creado_en)
+  );
+}
+
+/**
+ * Fusiona dos entradas del mismo WR (provenientes de TIB v1 y/o TIB v2) de forma inmutable:
+ * - Estado irreversible: ENTREGADO (3) > ENVIADO (2) > RECIBIDO (1).
+ * - Datos editables (consignatario, tracking, peso, tipo, rack, propietario): gana la fecha
+ *   de modificación más reciente; en empate entre v1 y v2, prioriza TIB v2.
+ * - Fotos y tickets PDF: nunca reemplaza un enlace válido con null.
+ * - Fecha de creación: conserva la más antigua válida.
+ */
+export function mergeDualTibEntries(current, incoming) {
+  const curPrio = current.priority || STATUS_PRIORITY[current.statusTib] || 1;
+  const incPrio = incoming.priority || STATUS_PRIORITY[incoming.statusTib] || 1;
+  const resolvedPriority = Math.max(curPrio, incPrio);
+  const resolvedStatus = incPrio > curPrio ? incoming.statusTib : current.statusTib;
+
+  const curSource = current.source || current.rawItem?._source || 'tib_v1';
+  const incSource = incoming.source || incoming.rawItem?._source || 'tib_v1';
+
+  const curTs = getEntryEffectiveTimestampMs(current);
+  const incTs = getEntryEffectiveTimestampMs(incoming);
+
+  let winner;
+  let other;
+
+  if (curTs !== null && incTs !== null && curTs !== incTs) {
+    if (incTs > curTs) {
+      winner = incoming;
+      other = current;
+    } else {
+      winner = current;
+      other = incoming;
+    }
+  } else if (curSource !== incSource) {
+    if (incSource === 'tib_v2') {
+      winner = incoming;
+      other = current;
+    } else {
+      winner = current;
+      other = incoming;
+    }
+  } else if (incPrio > curPrio) {
+    winner = incoming;
+    other = current;
+  } else if (curPrio > incPrio) {
+    winner = current;
+    other = incoming;
+  } else {
+    winner = incoming;
+    other = current;
+  }
+
+  const wRec = winner.record;
+  const oRec = other.record;
+
+  const curCreatedMs = parseTibTimestampMs(current.record?.creado_en);
+  const incCreatedMs = parseTibTimestampMs(incoming.record?.creado_en);
+  let resolvedCreatedEn = wRec.creado_en || oRec.creado_en;
+  if (curCreatedMs !== null && incCreatedMs !== null) {
+    resolvedCreatedEn =
+      curCreatedMs <= incCreatedMs
+        ? new Date(curCreatedMs).toISOString()
+        : new Date(incCreatedMs).toISOString();
+  } else if (curCreatedMs !== null) {
+    resolvedCreatedEn = new Date(curCreatedMs).toISOString();
+  } else if (incCreatedMs !== null) {
+    resolvedCreatedEn = new Date(incCreatedMs).toISOString();
+  }
+
+  const resolvedModMs =
+    curTs !== null && incTs !== null
+      ? Math.max(curTs, incTs)
+      : curTs ?? incTs;
+
+  const winnerConsignee = (wRec.nombre_consignatario || '').trim();
+  const otherConsignee = (oRec.nombre_consignatario || '').trim();
+  const useOtherConsignee = !winnerConsignee && Boolean(otherConsignee);
+  const resolvedOwnerEntry = useOtherConsignee ? other : winner;
+
+  const mergedRecord = {
+    ...wRec,
+    tracking: wRec.tracking || oRec.tracking || null,
+    nombre_consignatario: winnerConsignee || otherConsignee,
+    usuario_email: resolvedOwnerEntry.record.usuario_email,
+    tipo_empaque: (wRec.tipo_empaque || '').trim() || (oRec.tipo_empaque || '').trim() || 'CAJA',
+    peso_kg:
+      Number(wRec.peso_kg || 0) > 0
+        ? Number(wRec.peso_kg)
+        : Number(oRec.peso_kg || 0) > 0
+          ? Number(oRec.peso_kg)
+          : 0,
+    estado_tib: resolvedStatus,
+    tib_imagen_url: wRec.tib_imagen_url || oRec.tib_imagen_url || null,
+    tib_ticket_pdf_url: wRec.tib_ticket_pdf_url || oRec.tib_ticket_pdf_url || null,
+    ubicacion_almacen: wRec.ubicacion_almacen || oRec.ubicacion_almacen || null,
+    creado_en: resolvedCreatedEn,
+  };
+
+  if ('usuario_id' in resolvedOwnerEntry.record) {
+    mergedRecord.usuario_id = resolvedOwnerEntry.record.usuario_id;
+  }
+
+  return {
+    source: winner.source || winner.rawItem?._source || 'tib_v1',
+    record: mergedRecord,
+    priority: resolvedPriority,
+    statusTib: resolvedStatus,
+    matchedEmail: resolvedOwnerEntry.matchedEmail,
+    matchedEmails: resolvedOwnerEntry.matchedEmails,
+    rawItem: {
+      ...winner.rawItem,
+      fecRegister: resolvedCreatedEn,
+      fecModify: resolvedModMs !== null ? new Date(resolvedModMs).toISOString() : winner.rawItem?.fecModify || null,
+    },
+  };
+}
+
 function buildRecordFingerprint(rec, fecModify) {
+  const normalizedModMs = parseTibTimestampMs(fecModify);
   return [
     rec.estado_tib || '',
     cleanExactString(rec.nombre_consignatario),
@@ -160,7 +322,7 @@ function buildRecordFingerprint(rec, fecModify) {
     rec.tib_ticket_pdf_url || '',
     rec.ubicacion_almacen || '',
     rec.usuario_email || '',
-    fecModify || '',
+    normalizedModMs !== null ? String(normalizedModMs) : '',
   ].join('|');
 }
 
@@ -180,6 +342,12 @@ export function applyExistingPortalPreservation(
 
   if (!entry.record.tib_imagen_url && existing.tib_imagen_url) {
     entry.record.tib_imagen_url = existing.tib_imagen_url;
+  }
+  if (!entry.record.tib_ticket_pdf_url && existing.tib_ticket_pdf_url) {
+    entry.record.tib_ticket_pdf_url = existing.tib_ticket_pdf_url;
+  }
+  if (!entry.record.ubicacion_almacen && existing.ubicacion_almacen) {
+    entry.record.ubicacion_almacen = existing.ubicacion_almacen;
   }
   if (existing.creado_en) {
     entry.record.creado_en = existing.creado_en;
@@ -1439,12 +1607,16 @@ async function runMirrorSyncCycle() {
             throw new Error(`HTTP ${res.status} al consultar TIB ${status}`);
           }
           const json = await res.json();
-          return (json.data || []).map((item) => ({ ...item, _fetchedStatus: status }));
+          return (json.data || []).map((item) => ({
+            ...item,
+            _source: 'tib_v1',
+            _fetchedStatus: status,
+          }));
         } catch (err) {
           lastErr = err;
           if (attempt < maxRetries && isRetryableTibError(err)) {
             const backoffMs = 2000 * attempt;
-            console.warn(`[TIB-MIRROR ⚠️] Error temporal consultando TIB ${status} (intento ${attempt}/${maxRetries}): ${err.message}. Reintentando en ${backoffMs / 1000}s...`);
+            console.warn(`[TIB-MIRROR ⚠️] Error temporal consultando TIB v1 ${status} (intento ${attempt}/${maxRetries}): ${err.message}. Reintentando en ${backoffMs / 1000}s...`);
             await sleep(backoffMs);
             continue;
           }
@@ -1454,8 +1626,11 @@ async function runMirrorSyncCycle() {
       throw lastErr;
     }
 
-    let orderedInput = [];
-    if (USE_TIB_V2) {
+    if (!HAS_TIB_V1 && !HAS_TIB_V2) {
+      throw new Error('Faltan credenciales de TIB (configura TIB_API_EMAIL/TIB_API_PASSWORD y/o TIB_V2_EMAIL/TIB_V2_PASSWORD).');
+    }
+
+    async function fetchAllV2Items() {
       if (isFullSweep) {
         const statusGroups = await Promise.all(
           TIB_V2_SYNC_STATUSES.map(async (st) => ({
@@ -1465,37 +1640,79 @@ async function runMirrorSyncCycle() {
         );
         const summary = statusGroups.map((g) => `${g.items.length} ${g.status}`).join(', ');
         console.log(`[TIB-MIRROR] TIB v2 API reporta (Completo): ${summary}.`);
-        for (const g of statusGroups) {
-          orderedInput.push(...g.items);
-        }
-      } else {
-        const now = new Date();
-        const start = new Date(now.getTime() - TIB_V2_EXPRESS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-        const end = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-        const startDate = formatDateYmdUtc(start);
-        const endDate = formatDateYmdUtc(end);
-        const recibidos = await fetchTibV2Status('RECEIVED', { startDate, endDate });
-        console.log(`[TIB-MIRROR] TIB v2 API reporta (Express ${startDate}..${endDate}): ${recibidos.length} RECEIVED.`);
-        orderedInput = recibidos;
+        return statusGroups.flatMap((g) => g.items);
       }
-    } else if (isFullSweep) {
-      const [recibidos, enviados, entregados] = await Promise.all([
-        fetchTibStatus('RECIBIDO'),
-        fetchTibStatus('ENVIADO'),
-        fetchTibStatus('ENTREGADO'),
-      ]);
-
-      console.log(`[TIB-MIRROR] TIB API reporta (Completo): ${recibidos.length} recibidos, ${enviados.length} enviados, ${entregados.length} entregados.`);
-      orderedInput = [...recibidos, ...enviados, ...entregados];
-    } else {
-      const recibidos = await fetchTibStatus('RECIBIDO');
-      console.log(`[TIB-MIRROR] TIB API reporta (Express): ${recibidos.length} recibidos.`);
-      orderedInput = recibidos;
+      const now = new Date();
+      const start = new Date(now.getTime() - TIB_V2_EXPRESS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+      const end = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const startDate = formatDateYmdUtc(start);
+      const endDate = formatDateYmdUtc(end);
+      const recibidos = await fetchTibV2Status('RECEIVED', { startDate, endDate });
+      console.log(`[TIB-MIRROR] TIB v2 API reporta (Express ${startDate}..${endDate}): ${recibidos.length} RECEIVED.`);
+      return recibidos;
     }
 
-    // 3. Procesar respetando jerarquía: RECIBIDO (1) -> ENVIADO (2) -> ENTREGADO (3)
+    async function fetchAllV1Items() {
+      if (isFullSweep) {
+        const [recibidos, enviados, entregados] = await Promise.all([
+          fetchTibStatus('RECIBIDO'),
+          fetchTibStatus('ENVIADO'),
+          fetchTibStatus('ENTREGADO'),
+        ]);
+        console.log(
+          `[TIB-MIRROR] TIB v1 API reporta (Completo): ${recibidos.length} recibidos, ${enviados.length} enviados, ${entregados.length} entregados.`
+        );
+        return [...recibidos, ...enviados, ...entregados];
+      }
+      const recibidos = await fetchTibStatus('RECIBIDO');
+      console.log(`[TIB-MIRROR] TIB v1 API reporta (Express): ${recibidos.length} recibidos.`);
+      return recibidos;
+    }
+
+    const [v2Settled, v1Settled] = await Promise.allSettled([
+      HAS_TIB_V2 ? fetchAllV2Items() : Promise.resolve(null),
+      HAS_TIB_V1 ? fetchAllV1Items() : Promise.resolve(null),
+    ]);
+
+    const orderedInput = [];
+    let succeededSources = 0;
+    const sourceErrors = [];
+
+    if (HAS_TIB_V2) {
+      if (v2Settled.status === 'fulfilled' && Array.isArray(v2Settled.value)) {
+        succeededSources++;
+        orderedInput.push(...v2Settled.value);
+      } else {
+        const msg =
+          v2Settled.status === 'rejected'
+            ? v2Settled.reason?.message || String(v2Settled.reason)
+            : 'Respuesta vacía';
+        sourceErrors.push(`TIB v2: ${msg}`);
+        console.warn(`[TIB-MIRROR ⚠️] TIB v2 no respondió en este ciclo (${msg}). ${HAS_TIB_V1 ? 'Continuando con TIB v1...' : ''}`);
+      }
+    }
+
+    if (HAS_TIB_V1) {
+      if (v1Settled.status === 'fulfilled' && Array.isArray(v1Settled.value)) {
+        succeededSources++;
+        orderedInput.push(...v1Settled.value);
+      } else {
+        const msg =
+          v1Settled.status === 'rejected'
+            ? v1Settled.reason?.message || String(v1Settled.reason)
+            : 'Respuesta vacía';
+        sourceErrors.push(`TIB v1: ${msg}`);
+        console.warn(`[TIB-MIRROR ⚠️] TIB v1 no respondió en este ciclo (${msg}). ${HAS_TIB_V2 ? 'Continuando con TIB v2...' : ''}`);
+      }
+    }
+
+    if (succeededSources === 0) {
+      throw new Error(`Ninguna API TIB respondió en este ciclo (${sourceErrors.join(' | ')})`);
+    }
+
+    // 3. Procesar y fusionar por WR (respetando fecha más reciente, empate a v2, foto/ticket preservados y jerarquía RECIBIDO < ENVIADO < ENTREGADO)
     const processedWrsMap = new Map();
-    // orderedInput listo para procesar según modo express o completo
+    const cycleNowIso = new Date().toISOString();
 
     for (const item of orderedInput) {
       const canonicalWr = normalizeTibWr(item.wr, item.seqwr);
@@ -1531,14 +1748,7 @@ async function runMirrorSyncCycle() {
 
       const statusTib = (item._fetchedStatus || item.status || 'RECIBIDO').toUpperCase();
       const currentPrio = STATUS_PRIORITY[statusTib] || 1;
-
-      // Si ya teníamos este WR en una lista previa con mayor prioridad, no retroceder
-      if (processedWrsMap.has(canonicalWr)) {
-        const prev = processedWrsMap.get(canonicalWr);
-        if (prev.priority >= currentPrio) {
-          continue;
-        }
-      }
+      const itemSource = item._source || 'tib_v1';
 
       const fullImgUrl = item.img
         ? item.img
@@ -1554,12 +1764,7 @@ async function runMirrorSyncCycle() {
           : `${TIB_MEDIA_BASE_URL}${item.ticket.replace(/^\/+/, '')}`
         : null;
       const weightNum = item.weight != null ? parseFloat(String(item.weight)) : 0;
-
-      let parsedDate = new Date().toISOString();
-      if (item.fecRegister) {
-        const d = new Date(item.fecRegister);
-        if (!isNaN(d.getTime())) parsedDate = d.toISOString();
-      }
+      const parsedDate = normalizeTibDateToIso(item.fecRegister, cycleNowIso);
 
       const recordObj = {
         numero_recibo_bodega: canonicalWr,
@@ -1575,27 +1780,34 @@ async function runMirrorSyncCycle() {
         ubicacion_almacen: item.rack?.trim() || null,
         erp_paquete_id: null,
         creado_en: parsedDate,
-        actualizado_en: new Date().toISOString(),
+        actualizado_en: cycleNowIso,
       };
 
       if (hasUsuarioIdColumn) {
         recordObj.usuario_id = clientIdMap.get(matchedEmail) || null;
       }
 
-      processedWrsMap.set(canonicalWr, {
+      const candidateEntry = {
+        source: itemSource,
         record: recordObj,
         priority: currentPrio,
         statusTib,
         matchedEmail: primaryEmail,
         matchedEmails,
         rawItem: item,
-      });
+      };
+
+      const existingCandidate = processedWrsMap.get(canonicalWr);
+      processedWrsMap.set(
+        canonicalWr,
+        existingCandidate ? mergeDualTibEntries(existingCandidate, candidateEntry) : candidateEntry
+      );
     }
 
-    // 3.B. En TIB v2 (TODOS los ciclos: arranque, barrido completo y express), cruzar con paquetes_portal
-    // para preservar fotos históricas, timestamps originales y estados superiores, fallando en cerrado ante error de lectura.
+    // 3.B. En TODOS los ciclos (v1, v2 o Dual), cruzar con paquetes_portal
+    // para preservar fotos históricas, tickets, timestamps originales y estados superiores, fallando en cerrado ante error de lectura.
     let existingDbByWr = new Map();
-    if (USE_TIB_V2 && processedWrsMap.size > 0) {
+    if (processedWrsMap.size > 0) {
       existingDbByWr = await hydrateAndPreserveExistingPortalRecords({
         sbClient: sb,
         processedWrsMap,
@@ -1619,15 +1831,15 @@ async function runMirrorSyncCycle() {
         daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
 
         const existingDb = existingDbByWr.get(canonicalWr);
-        const matchesExistingDb = USE_TIB_V2 && doesRecordMatchExistingDb(existingDb, entry.record);
+        const matchesExistingDb = doesRecordMatchExistingDb(existingDb, entry.record);
 
         if (!matchesExistingDb) {
           // WR nuevo o diferente respecto a Supabase
           recordsToUpsert.push(entry.record);
         }
 
-        if (!isInitialRun) {
-          // Notificar únicamente a clientes regulares registrados cuando su paquete ingresa en RECIBIDO a Miami
+        if (!isInitialRun && !existingDb) {
+          // Notificar únicamente a clientes regulares registrados cuando un paquete REALMENTE NUEVO ingresa en RECIBIDO a Miami
           const emailsToNotify = entry.matchedEmails && entry.matchedEmails.size > 0
             ? Array.from(entry.matchedEmails)
             : [entry.matchedEmail];
@@ -1645,8 +1857,7 @@ async function runMirrorSyncCycle() {
         }
       } else if (cachedStatus !== entry.statusTib) {
         // WR existente cuyo estado avanzó (ej. RECIBIDO -> ENVIADO o ENVIADO -> ENTREGADO)
-        const matchesExistingDb =
-          USE_TIB_V2 && doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
+        const matchesExistingDb = doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
         if (!matchesExistingDb) {
           recordsToUpsert.push(entry.record);
         }
@@ -1656,8 +1867,7 @@ async function runMirrorSyncCycle() {
         // La actualización en la base de datos se mantiene activa para que en el portal web siempre se vea el estado real.
       } else if (cachedFingerprint && cachedFingerprint !== currentFingerprint) {
         // WR existente cuyos datos fueron editados en TIB (ej. corrección de nombre_consignatario, peso, tracking o foto)
-        const matchesExistingDb =
-          USE_TIB_V2 && doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
+        const matchesExistingDb = doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
         if (!matchesExistingDb) {
           console.log(`[TIB-MIRROR ✏️] Edición detectada en TIB para ${canonicalWr}: "${entry.record.nombre_consignatario}" (${entry.statusTib})`);
           recordsToUpsert.push(entry.record);
@@ -1687,7 +1897,7 @@ async function runMirrorSyncCycle() {
       }
 
       // 5.B. Actualización Automática en Tiempo Real del Catálogo de Consignatarios (amex_portal_clientes)
-      if (!isInitialRun || (USE_TIB_V2 && recordsToUpsert.length <= 2000)) {
+      if (!isInitialRun || recordsToUpsert.length <= 2000) {
         const affectedConsignees = new Set(
           recordsToUpsert
             .map((r) => cleanExactString(r.nombre_consignatario))
@@ -1707,8 +1917,9 @@ async function runMirrorSyncCycle() {
       }
     }
 
-    // 5.C. Depuración segura de WRs anulados/eliminados en TIB (solo en modo Legacy v1; en TIB v2 se preserva el histórico completo)
-    if (isFullSweep && !USE_TIB_V2) {
+    // 5.C. Preservación histórica: en modo Dual y TIB v2 se desactiva siempre el borrado automático.
+    // Solo se habilita si explícitamente se opera en v1 puro con ALLOW_LEGACY_PRUNE=true.
+    if (isFullSweep && !HAS_TIB_V2 && ALLOW_LEGACY_PRUNE) {
       await pruneOrphanPackagesSafely(processedWrsMap);
     }
 
@@ -1792,9 +2003,17 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
+  const originLabel = IS_DUAL_TIB_MODE
+    ? `Modo Dual Simultáneo: Cargo System v2 (${TIB_V2_BASE_URL}) + Legacy v1 (${TIB_URL})`
+    : HAS_TIB_V2
+      ? `Solo Cargo System v2 (${TIB_V2_BASE_URL})`
+      : HAS_TIB_V1
+        ? `Solo Legacy v1 (${TIB_URL})`
+        : 'SIN CREDENCIALES TIB CONFIGURADAS';
   console.log(`======================================================`);
   console.log(`🚀 INICIANDO DEMONIO ESPEJO AMEX ⇄ TIB COURIER`);
-  console.log(`Origen TIB: ${USE_TIB_V2 ? `Cargo System v2 (${TIB_V2_BASE_URL})` : `Legacy v1 (${TIB_URL})`}`);
+  console.log(`Origen TIB: ${originLabel}`);
+  console.log(`Preservación histórica: ACTIVA (borrado automático ${!HAS_TIB_V2 && ALLOW_LEGACY_PRUNE ? 'HABILITADO en v1' : 'DESACTIVADO'})`);
   console.log(`Frecuencia: Express cada ${FAST_INTERVAL_MINUTES} min (RECIBIDO), Completo cada ${FULL_SWEEP_EVERY_N_CYCLES * FAST_INTERVAL_MINUTES} min`);
   console.log(`Base de datos destino: ${PORTAL_URL}`);
   console.log(`Servicio de correo: ${RESEND_FROM} (${DISABLE_EMAIL_NOTIFICATIONS ? 'PAUSADO por DISABLE_EMAIL_NOTIFICATIONS=true' : 'ACTIVO'})`);
