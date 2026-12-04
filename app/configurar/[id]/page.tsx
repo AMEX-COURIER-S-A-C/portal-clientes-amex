@@ -55,6 +55,9 @@ export default function ConfigurarClientePage() {
   const [groupKeywordInput, setGroupKeywordInput] = useState('');
   const [groupKeywordHint, setGroupKeywordHint] = useState<string | null>(null);
   const [paquetesVinculados, setPaquetesVinculados] = useState(0);
+  const [assignedConsignees, setAssignedConsignees] = useState<
+    Record<string, { email: string; nombre_completo: string }>
+  >({});
 
   // Estados de carga y guardado
   const [isLoadingClient, setIsLoadingClient] = useState(true);
@@ -168,6 +171,11 @@ export default function ConfigurarClientePage() {
       setKeywords(Array.isArray(c.alias_palabras_clave) ? c.alias_palabras_clave : []);
       setGroupKeywords(Array.isArray(c.palabras_clave_grupo) ? c.palabras_clave_grupo : []);
       setPaquetesVinculados(data.paquetes_vinculados || 0);
+      setAssignedConsignees(
+        data.assigned_consignees && typeof data.assigned_consignees === 'object'
+          ? data.assigned_consignees
+          : {}
+      );
     } catch (err: any) {
       setLoadErrorMessage(err.message || 'Error al cargar el cliente');
     } finally {
@@ -644,10 +652,11 @@ export default function ConfigurarClientePage() {
                           </div>
                         ) : (
                           tibResults.map((t, idx) => {
-                            const normalizedName = String(t.nombre || '').trim().toUpperCase();
+                            const normalizedName = cleanExactString(t.nombre);
                             const alreadyAdded = keywords.some(
-                              (k) => k.trim().toUpperCase() === normalizedName
+                              (k) => cleanExactString(k) === normalizedName
                             );
+                            const otherPortalOwner = assignedConsignees[normalizedName];
                             return (
                               <div
                                 key={t.id || idx}
@@ -678,16 +687,38 @@ export default function ConfigurarClientePage() {
                                     gap: '8px',
                                   }}
                                 >
-                                  <span
-                                    style={{
-                                      fontSize: '12.5px',
-                                      fontWeight: 700,
-                                      color: alreadyAdded ? '#166534' : '#0f172a',
-                                      wordBreak: 'break-word',
-                                    }}
-                                  >
-                                    {t.nombre}
-                                  </span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
+                                    <span
+                                      style={{
+                                        fontSize: '12.5px',
+                                        fontWeight: 700,
+                                        color: alreadyAdded ? '#166534' : '#0f172a',
+                                        wordBreak: 'break-word',
+                                      }}
+                                    >
+                                      {t.nombre}
+                                    </span>
+                                    {otherPortalOwner && !alreadyAdded && (
+                                      <span
+                                        title={`Consignatario ya vinculado a ${otherPortalOwner.email}${otherPortalOwner.nombre_completo ? ` (${otherPortalOwner.nombre_completo})` : ''}`}
+                                        style={{
+                                          backgroundColor: '#fef3c7',
+                                          color: '#92400e',
+                                          border: '1px solid #fde68a',
+                                          padding: '1px 6px',
+                                          borderRadius: '4px',
+                                          fontSize: '10px',
+                                          fontWeight: 700,
+                                          maxWidth: '210px',
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                      >
+                                        En portal: {otherPortalOwner.email}
+                                      </span>
+                                    )}
+                                  </div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                                     <span
                                       style={{

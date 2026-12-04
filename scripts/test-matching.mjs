@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyClientScopeFilter,
   buildExactPostgresPattern,
   buildGroupPostgresPattern,
   buildPostgrestMatchingOrFilter,
+  EMPTY_SCOPE_SENTINEL_UUID,
   estimateClientPackagesFromCatalog,
   matchesConsigneeRule,
   matchesExactConsignee,
@@ -17,6 +19,10 @@ import {
 } from '../lib/portal/clientDirectorySort.ts';
 import { resolveConsignatarioEnterMatch } from '../lib/portal/keywords.ts';
 import { isImeComposingEvent } from '../lib/portal/keyboard.ts';
+import {
+  buildLiveClientRulesMap,
+  clientMatchesConsigneeLive,
+} from '../worker/tib-mirror-daemon.mjs';
 
 test('Caso JAVIER: nombre_completo no se inyecta y exactos bloquean terceros', () => {
   const rules = normalizeMatchingRules({
@@ -186,4 +192,97 @@ test('isImeComposingEvent detecta composición IME estándar y bug de keyCode 22
   assert.equal(isImeComposingEvent({ nativeEvent: { isComposing: false, keyCode: 229 } }), true);
   assert.equal(isImeComposingEvent({ isComposing: false, keyCode: 13 }), false);
   assert.equal(isImeComposingEvent({ nativeEvent: { isComposing: false, keyCode: 13 } }), false);
+});
+
+test('applyClientScopeFilter es estrictamente fail-closed cuando el cliente no tiene consignatarios', () => {
+  const createMockQuery = () => {
+    const calls = [];
+    const q = {
+      calls,
+      or(filter) {
+        calls.push({ method: 'or', filter });
+        return q;
+      },
+      eq(col, val) {
+        calls.push({ method: 'eq', col, val });
+        return q;
+      },
+    };
+    return q;
+  };
+
+  // Cliente regular al que se le quitaron todos los consignatarios: jamás cae en usuario_email
+  const qEmpty = createMockQuery();
+  applyClientScopeFilter(qEmpty, {
+    isSuperadmin: false,
+    isInternalStaff: false,
+    hasGlobalWarehouseAccess: false,
+    cleanEmail: 'maldonado4250@gmail.com',
+    exactConsignees: [],
+    groupKeywords: [],
+    keywords: [],
+  });
+  assert.deepEqual(qEmpty.calls, [
+    { method: 'eq', col: 'id', val: EMPTY_SCOPE_SENTINEL_UUID },
+  ]);
+
+  // Cliente regular con consignatario asignado: aplica filtro imatch
+  const qAssigned = createMockQuery();
+  applyClientScopeFilter(qAssigned, {
+    isSuperadmin: false,
+    isInternalStaff: false,
+    hasGlobalWarehouseAccess: false,
+    cleanEmail: 'maldonado4250@gmail.com',
+    exactConsignees: ['AMEX IVAN SARAVIA'],
+    groupKeywords: [],
+    keywords: ['AMEX IVAN SARAVIA'],
+  });
+  assert.equal(qAssigned.calls.length, 1);
+  assert.equal(qAssigned.calls[0].method, 'or');
+  assert.match(qAssigned.calls[0].filter, /AMEX\\\\s\+IVAN\\\\s\+SARAVIA/);
+
+  // Superadmin / interno: acceso global sin filtro
+  const qAdmin = createMockQuery();
+  applyClientScopeFilter(qAdmin, {
+    isSuperadmin: true,
+    isInternalStaff: false,
+    hasGlobalWarehouseAccess: true,
+    cleanEmail: 'sistemaamexcourier@gmail.com',
+    exactConsignees: [],
+    groupKeywords: [],
+    keywords: [],
+  });
+  assert.deepEqual(qAdmin.calls, []);
+});
+
+test('Demonio VPS re-valida reglas en vivo y bloquea correos obsoletos tras quitar consignatario o desactivar', () => {
+  const liveMap = buildLiveClientRulesMap([
+    {
+      email: 'maldonado4250@gmail.com',
+      nombre_completo: 'MARTIN MALDONADO',
+      activo: true,
+      alias_palabras_clave: ['AMEX IVAN SARAVIA'],
+      palabras_clave_grupo: [],
+    },
+    {
+      email: 'inactivo@test.com',
+      nombre_completo: 'INACTIVO',
+      activo: false,
+      alias_palabras_clave: ['AMEX JANIRA AMEX'],
+      palabras_clave_grupo: [],
+    },
+    {
+      email: 'agencia@test.com',
+      nombre_completo: 'AGENCIA RUTA',
+      activo: true,
+      alias_palabras_clave: [],
+      palabras_clave_grupo: ['RUTA'],
+    },
+  ]);
+
+  assert.equal(clientMatchesConsigneeLive(liveMap, 'maldonado4250@gmail.com', 'AMEX JANIRA AMEX'), false);
+  assert.equal(clientMatchesConsigneeLive(liveMap, 'maldonado4250@gmail.com', 'AMEX IVAN SARAVIA'), true);
+  assert.equal(clientMatchesConsigneeLive(liveMap, 'inactivo@test.com', 'AMEX JANIRA AMEX'), false);
+  assert.equal(clientMatchesConsigneeLive(liveMap, 'agencia@test.com', 'AMEX RUTA ERIKA'), true);
+  assert.equal(clientMatchesConsigneeLive(liveMap, 'agencia@test.com', 'AMEX FRUTA FRESCA'), false);
 });

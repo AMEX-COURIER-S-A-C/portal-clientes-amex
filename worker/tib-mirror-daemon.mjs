@@ -1335,6 +1335,106 @@ async function fetchNotifiedWrEmailSet(lookbackDays = 7) {
   return notifiedSet;
 }
 
+const DAEMON_BLOCKED_GROUP_KEYWORDS = new Set([
+  'AMEX',
+  'COURIER',
+  'PERU',
+  'MIAMI',
+  'LIMA',
+  'SAC',
+  'S.A.C',
+  'EIRL',
+  'SRL',
+]);
+
+function escapeRegexDaemon(s) {
+  return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildWordBoundaryRegexDaemon(term) {
+  const tokens = cleanExactString(term).split(' ').filter(Boolean).map(escapeRegexDaemon);
+  if (tokens.length === 0) return null;
+  return new RegExp(`(?:^|[^A-Z0-9ÁÉÍÓÚÜÑ])${tokens.join('\\s+')}(?:$|[^A-Z0-9ÁÉÍÓÚÜÑ])`, 'i');
+}
+
+/**
+ * Construye un mapa en vivo de reglas por correo de cliente activo para re-validar
+ * pertenencia de consignatario justo antes de despachar correos (evita notificaciones
+ * obsoletas si un superadmin editó/quitó consignatarios durante el ciclo de sincronización).
+ */
+export function buildLiveClientRulesMap(clientesRows = []) {
+  const map = new Map();
+  for (const c of clientesRows || []) {
+    if (!c || c.activo === false) continue;
+    const email = String(c.email || '').trim().toLowerCase();
+    if (!email || SUPERADMIN_EMAILS.has(email)) continue;
+
+    const exactSet = new Set();
+    if (Array.isArray(c.alias_palabras_clave)) {
+      for (const alias of c.alias_palabras_clave) {
+        const cleanAlias = cleanExactString(alias);
+        if (cleanAlias && cleanAlias.length >= 2 && cleanAlias !== 'AMEX') {
+          exactSet.add(cleanAlias);
+        }
+      }
+    }
+
+    const groupRegexes = [];
+    if (Array.isArray(c.palabras_clave_grupo)) {
+      for (const groupKw of c.palabras_clave_grupo) {
+        const cleanGroup = cleanExactString(groupKw);
+        if (cleanGroup && cleanGroup.length >= 3 && !DAEMON_BLOCKED_GROUP_KEYWORDS.has(cleanGroup)) {
+          const regex = buildWordBoundaryRegexDaemon(cleanGroup);
+          if (regex) groupRegexes.push(regex);
+        }
+      }
+    }
+
+    map.set(email, {
+      nombreCompleto: c.nombre_completo || 'Cliente AMEX',
+      exactSet,
+      groupRegexes,
+    });
+  }
+  return map;
+}
+
+export function clientMatchesConsigneeLive(liveRulesMap, rawEmail, rawConsignee) {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  const cleanConsignee = cleanExactString(rawConsignee);
+  if (!email || !cleanConsignee || SUPERADMIN_EMAILS.has(email)) return false;
+
+  const entry = liveRulesMap.get(email);
+  if (!entry) return false;
+  if (entry.exactSet.has(cleanConsignee)) return true;
+  for (const regex of entry.groupRegexes) {
+    if (regex.test(cleanConsignee)) return true;
+  }
+  return false;
+}
+
+async function fetchFreshActiveClientRulesForEmails(sbClient, emails = []) {
+  const uniqueEmails = Array.from(
+    new Set(
+      emails
+        .map((e) => String(e || '').trim().toLowerCase())
+        .filter((e) => Boolean(e) && !SUPERADMIN_EMAILS.has(e))
+    )
+  );
+  if (uniqueEmails.length === 0) return new Map();
+
+  const { data, error } = await sbClient
+    .from('clientes_portal')
+    .select('email, nombre_completo, activo, alias_palabras_clave, palabras_clave_grupo')
+    .in('email', uniqueEmails)
+    .eq('activo', true);
+
+  if (error) {
+    throw new Error(`No se pudo re-validar clientes_portal antes de enviar correos: ${error.message}`);
+  }
+  return buildLiveClientRulesMap(data || []);
+}
+
 /**
  * En el ciclo inicial tras reiniciar el contenedor/VPS, detecta paquetes ingresados en los últimos 5 días
  * que aún no tengan registro EMAIL_ENVIADO para ese cliente y despacha los avisos (consolidando si >= 2).
@@ -1386,14 +1486,27 @@ async function recoverMissedNotificationsOnStartup(processedWrsMap, clientDetail
     return 0;
   }
 
-  console.log(`[TIB-MIRROR 🚨 Recuperación] Detectados ${byClient.size} cliente(s) con alertas recientes sin enviar; despachando...`);
+  console.log(`[TIB-MIRROR 🚨 Recuperación] Detectados ${byClient.size} cliente(s) con alertas recientes sin enviar; re-validando permisos en vivo...`);
+  let liveRulesMap;
+  try {
+    liveRulesMap = await fetchFreshActiveClientRulesForEmails(sb, Array.from(byClient.keys()));
+  } catch (err) {
+    console.warn(`[TIB-MIRROR ⚠️ Recuperación] ${err.message}. Se omite envío para evitar correos obsoletos.`);
+    return 0;
+  }
+
   let sentEmailsCount = 0;
   const entries = Array.from(byClient.entries());
 
   for (let i = 0; i < entries.length; i++) {
-    const [email, items] = entries[i];
+    const [email, rawItems] = entries[i];
+    const items = rawItems.filter((it) => clientMatchesConsigneeLive(liveRulesMap, email, it.consignatario));
+    if (items.length === 0) {
+      console.log(`[TIB-MIRROR 🛡️ Recuperación] Omitido ${email}: ya no está activo o ya no posee esos consignatarios.`);
+      continue;
+    }
     items.sort((a, b) => (a.fecRegister < b.fecRegister ? -1 : 1));
-    const nombreCompleto = clientDetailsMap.get(email) || 'Cliente AMEX';
+    const nombreCompleto = liveRulesMap.get(email)?.nombreCompleto || clientDetailsMap.get(email) || 'Cliente AMEX';
 
     let ok = false;
     if (items.length === 1 && items[0].statusTib === 'RECIBIDO') {
@@ -1941,36 +2054,67 @@ async function runMirrorSyncCycle() {
         }
       }
 
-      // Alertas exclusivamente para clientes regulares registrados (con dosificación anti-ráfaga de Gmail)
+      // Alertas exclusivamente para clientes regulares registrados (con dosificación anti-ráfaga de Gmail
+      // y re-validación en vivo contra clientes_portal justo antes de despachar cada lote/destinatario)
       if (clientCandidatesToNotify.length > 0 && !isInitialRun) {
-        console.log(`[TIB-MIRROR ✉️] Procesando ${clientCandidatesToNotify.length} alertas para clientes (con pausa anti-ráfaga)...`);
-        for (let i = 0; i < clientCandidatesToNotify.length; i++) {
-          const item = clientCandidatesToNotify[i];
-          const { type, entry } = item;
-          const email = item.email || entry.matchedEmail;
-          const nombreCompleto = clientDetailsMap.get(email) || 'Cliente AMEX';
-          const wr = entry.record.numero_recibo_bodega;
-          const tracking = entry.record.tracking;
-          const pesoKg = entry.record.peso_kg;
-          const tipoEmpaque = entry.record.tipo_empaque;
-          const fotoUrl = entry.record.tib_imagen_url;
+        const candidateEmails = clientCandidatesToNotify.map((item) => item.email || item.entry?.matchedEmail);
+        let liveRulesMap = null;
+        try {
+          liveRulesMap = await fetchFreshActiveClientRulesForEmails(sb, candidateEmails);
+        } catch (revalErr) {
+          console.warn(`[TIB-MIRROR ⚠️] ${revalErr.message}. Se posponen ${clientCandidatesToNotify.length} alerta(s) para evitar envíos obsoletos.`);
+        }
 
-          let ok = false;
-          if (type === 'RECIBIDO') {
-            ok = await notifyClientNewPackage(email, nombreCompleto, wr, tracking, pesoKg, tipoEmpaque, fotoUrl, entry.record.nombre_consignatario);
-          } else if (type === 'ENVIADO') {
-            ok = await notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pesoKg);
-          } else if (type === 'ENTREGADO') {
-            ok = await notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking);
+        if (liveRulesMap) {
+          const validCandidates = [];
+          let skippedStale = 0;
+          for (const item of clientCandidatesToNotify) {
+            const targetEmail = String(item.email || item.entry?.matchedEmail || '').trim().toLowerCase();
+            const consignee = item.entry?.record?.nombre_consignatario || '';
+            if (clientMatchesConsigneeLive(liveRulesMap, targetEmail, consignee)) {
+              validCandidates.push(item);
+            } else {
+              skippedStale++;
+            }
           }
-          if (ok) sentEmailsCount++;
 
-          // Alternativa A: Dosificación inteligente para evitar greylisting / pausas de recepción de Gmail
-          if (i < clientCandidatesToNotify.length - 1) {
-            const nextEmail = clientCandidatesToNotify[i + 1]?.email || clientCandidatesToNotify[i + 1]?.entry?.matchedEmail;
-            const isSameRecipient = nextEmail && nextEmail.toLowerCase() === (email || '').toLowerCase();
-            const pauseMs = isSameRecipient ? 2000 : 1200;
-            await sleep(pauseMs);
+          if (skippedStale > 0) {
+            console.log(
+              `[TIB-MIRROR 🛡️] Omitidas ${skippedStale} alerta(s) obsoleta(s) tras re-validar clientes_portal en vivo.`
+            );
+          }
+
+          if (validCandidates.length > 0) {
+            console.log(`[TIB-MIRROR ✉️] Procesando ${validCandidates.length} alertas verificadas para clientes (con pausa anti-ráfaga)...`);
+            for (let i = 0; i < validCandidates.length; i++) {
+              const item = validCandidates[i];
+              const { type, entry } = item;
+              const email = String(item.email || entry.matchedEmail || '').trim().toLowerCase();
+              const nombreCompleto = liveRulesMap.get(email)?.nombreCompleto || clientDetailsMap.get(email) || 'Cliente AMEX';
+              const wr = entry.record.numero_recibo_bodega;
+              const tracking = entry.record.tracking;
+              const pesoKg = entry.record.peso_kg;
+              const tipoEmpaque = entry.record.tipo_empaque;
+              const fotoUrl = entry.record.tib_imagen_url;
+
+              let ok = false;
+              if (type === 'RECIBIDO') {
+                ok = await notifyClientNewPackage(email, nombreCompleto, wr, tracking, pesoKg, tipoEmpaque, fotoUrl, entry.record.nombre_consignatario);
+              } else if (type === 'ENVIADO') {
+                ok = await notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pesoKg);
+              } else if (type === 'ENTREGADO') {
+                ok = await notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking);
+              }
+              if (ok) sentEmailsCount++;
+
+              // Alternativa A: Dosificación inteligente para evitar greylisting / pausas de recepción de Gmail
+              if (i < validCandidates.length - 1) {
+                const nextEmail = validCandidates[i + 1]?.email || validCandidates[i + 1]?.entry?.matchedEmail;
+                const isSameRecipient = nextEmail && nextEmail.toLowerCase() === email;
+                const pauseMs = isSameRecipient ? 2000 : 1200;
+                await sleep(pauseMs);
+              }
+            }
           }
         }
       }

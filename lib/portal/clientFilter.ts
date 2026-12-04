@@ -2,9 +2,12 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { isSuperadminEmail } from './superadmin';
 import { isInternalStaffEmail } from './roles';
 import {
-  buildPostgrestMatchingOrFilter,
+  applyClientScopeFilter,
+  EMPTY_SCOPE_SENTINEL_UUID,
   normalizeMatchingRules,
 } from './matching';
+
+export { applyClientScopeFilter, EMPTY_SCOPE_SENTINEL_UUID };
 
 export interface ClientKeywordsInfo {
   isSuperadmin: boolean;
@@ -94,33 +97,4 @@ export async function getClientKeywords(
     groupKeywords,
     keywords: [...exactConsignees, ...groupKeywords],
   };
-}
-
-/**
- * Aplica el filtro dinámico de cliente a cualquier consulta de paquetes_portal en Supabase:
- * - Superadmin o usuario interno activo: acceso global irrestricto.
- * - Cliente con reglas exactas o de grupo: filtro PostgREST `imatch` unificado
- *   (coincidencia exacta normalizada para `alias_palabras_clave` y palabra completa `\yTERM\y` para `palabras_clave_grupo`).
- * - Sin reglas configuradas: filtra estrictamente por `usuario_email`.
- */
-export function applyClientScopeFilter(query: any, info: ClientKeywordsInfo): any {
-  if (info.isSuperadmin || info.hasGlobalWarehouseAccess) {
-    return query;
-  }
-
-  const orFilter = buildPostgrestMatchingOrFilter(
-    'nombre_consignatario',
-    info.exactConsignees,
-    info.groupKeywords
-  );
-
-  if (orFilter) {
-    return query.or(orFilter);
-  }
-
-  if (!info.cleanEmail) {
-    return query.eq('usuario_email', '__invalid_empty_email__');
-  }
-
-  return query.eq('usuario_email', info.cleanEmail);
 }

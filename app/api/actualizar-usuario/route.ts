@@ -4,6 +4,7 @@ import { syncTibPackagesToPortal } from '@/lib/portal/syncTibToPortal';
 import { normalizeMatchingRules } from '@/lib/portal/matching';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { getClientKeywords, applyClientScopeFilter } from '@/lib/portal/clientFilter';
+import { cleanExactString } from '@/lib/portal/keywords';
 
 export async function GET(req: Request) {
   try {
@@ -39,9 +40,35 @@ export async function GET(req: Request) {
 
     countQuery = applyClientScopeFilter(countQuery, clientInfo);
 
-    const { count: paquetesCount } = await countQuery;
+    const [{ count: paquetesCount }, { data: otherClients }] = await Promise.all([
+      countQuery,
+      portalAdmin
+        .from('clientes_portal')
+        .select('id, email, nombre_completo, alias_palabras_clave, activo')
+        .neq('id', id),
+    ]);
 
-    return NextResponse.json({ client, paquetes_vinculados: paquetesCount || 0 });
+    const assignedConsignees: Record<string, { email: string; nombre_completo: string }> = {};
+    for (const other of otherClients || []) {
+      const otherEmail = String(other.email || '').trim().toLowerCase();
+      if (!otherEmail || isSuperadminEmail(otherEmail) || other.activo === false) continue;
+      if (!Array.isArray(other.alias_palabras_clave)) continue;
+      for (const rawKw of other.alias_palabras_clave) {
+        const cleanKw = cleanExactString(rawKw);
+        if (cleanKw && cleanKw !== 'AMEX' && !assignedConsignees[cleanKw]) {
+          assignedConsignees[cleanKw] = {
+            email: otherEmail,
+            nombre_completo: String(other.nombre_completo || ''),
+          };
+        }
+      }
+    }
+
+    return NextResponse.json({
+      client,
+      paquetes_vinculados: paquetesCount || 0,
+      assigned_consignees: assignedConsignees,
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Error interno';
     return NextResponse.json({ error: msg }, { status: 500 });

@@ -244,6 +244,39 @@ export function normalizeCatalogPackageEntries(
   return entries;
 }
 
+export const EMPTY_SCOPE_SENTINEL_UUID = '00000000-0000-0000-0000-000000000000';
+
+export interface ClientScopeFilterInput {
+  isSuperadmin: boolean;
+  hasGlobalWarehouseAccess: boolean;
+  exactConsignees: string[];
+  groupKeywords: string[];
+}
+
+/**
+ * Aplica el filtro dinámico de alcance de cliente a cualquier consulta sobre `paquetes_portal`:
+ * - Superadmin o usuario interno activo: acceso global irrestricto.
+ * - Cliente con reglas exactas o de grupo: filtro PostgREST `imatch` unificado.
+ * - Sin reglas configuradas: fail-closed estricto (0 paquetes visibles; jamás cae en `usuario_email`).
+ */
+export function applyClientScopeFilter(query: any, info: ClientScopeFilterInput): any {
+  if (info.isSuperadmin || info.hasGlobalWarehouseAccess) {
+    return query;
+  }
+
+  const orFilter = buildPostgrestMatchingOrFilter(
+    'nombre_consignatario',
+    info.exactConsignees,
+    info.groupKeywords
+  );
+
+  if (orFilter) {
+    return query.or(orFilter);
+  }
+
+  return query.eq('id', EMPTY_SCOPE_SENTINEL_UUID);
+}
+
 /**
  * Estima el total de paquetes de un cliente cruzando sus reglas exactas y siglas de agencia
  * contra el catálogo TIB normalizado (`amex_portal_clientes`).

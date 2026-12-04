@@ -47,6 +47,7 @@ export default function TibConsigneeSearchInput({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [dropdownPos, setDropdownPos] = useState<DropdownPosition | null>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [retryToken, setRetryToken] = useState(0);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -80,11 +81,15 @@ export default function TibConsigneeSearchInput({
   }, []);
 
   // Posicionar dropdown respecto al viewport para evitar recortes dentro del modal con scroll
+  // y resolver el contenedor de portal dentro del <dialog> activo (Top Layer) si existe.
   useLayoutEffect(() => {
     if (!isOpen) {
       setDropdownPos(null);
+      setPortalTarget(null);
       return;
     }
+    const dialogHost = wrapperRef.current?.closest('dialog') as HTMLElement | null;
+    setPortalTarget(dialogHost ?? document.body);
     updatePosition();
 
     let rafId: number | null = null;
@@ -262,7 +267,7 @@ export default function TibConsigneeSearchInput({
   const normalizedSelectedSet = new Set(selectedKeywords.map((k) => cleanExactString(k)));
 
   const dropdownContent =
-    isOpen && dropdownPos && typeof document !== 'undefined'
+    isOpen && dropdownPos && portalTarget
       ? createPortal(
           <div
             ref={dropdownRef}
@@ -503,7 +508,7 @@ export default function TibConsigneeSearchInput({
               )}
             </div>
           </div>,
-          document.body
+          portalTarget
         )
       : null;
 

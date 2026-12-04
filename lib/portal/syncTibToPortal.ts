@@ -68,6 +68,38 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
   const specificTarget = options?.specificEmail?.trim().toLowerCase() || null;
   const isSpecificRegularClient = Boolean(specificTarget && !isSuperadminEmail(specificTarget));
 
+  // Camino rápido y atómico en PostgreSQL para ediciones/altas de un cliente específico:
+  // evita race conditions, paginación desordenada y lotes HTTP de 500 UUIDs desde Node.js.
+  if (isSpecificRegularClient && specificTarget && typeof (portalAdmin as any).rpc === 'function') {
+    const { data: rpcRes, error: rpcErr } = await portalAdmin.rpc('relink_paquetes_cliente', {
+      p_target_email: specificTarget,
+    });
+
+    if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+      const { count: totalTibCount } = await portalAdmin
+        .from('paquetes_portal')
+        .select('*', { count: 'exact', head: true });
+
+      const rpcObj = rpcRes as { released?: number; claimed?: number; linked?: number };
+      return {
+        success: true,
+        count: Number(rpcObj.linked || 0),
+        totalTib: totalTibCount || 0,
+        updatedFromTib: 0,
+        released: Number(rpcObj.released || 0),
+        claimed: Number(rpcObj.claimed || 0),
+        usedAtomicRpc: true,
+      };
+    }
+
+    if (rpcErr) {
+      console.warn(
+        '[syncTibPackagesToPortal] RPC relink_paquetes_cliente falló o no existe; usando fallback seguro:',
+        rpcErr.message
+      );
+    }
+  }
+
   // 1. Detectar dinámicamente si la columna híbrida `usuario_id` ya fue creada en paquetes_portal
   const { error: colCheckErr } = await portalAdmin
     .from('paquetes_portal')
@@ -75,15 +107,17 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
     .limit(1);
   const hasUsuarioIdColumn = !colCheckErr;
 
-  // 2. Consultar todos los perfiles activos en clientes_portal (paginado sin tope de 1,000)
+  // 2. Consultar todos los perfiles activos en clientes_portal (paginado con orden determinista)
   const clientesList: any[] = [];
   let clientOffset = 0;
   const PAGE_SIZE = 1000;
+  const UPDATE_ID_CHUNK = 150;
   while (true) {
     const { data: pageClients, error: cErr } = await portalAdmin
       .from('clientes_portal')
       .select('id, email, nombre_completo, alias_palabras_clave, palabras_clave_grupo')
       .eq('activo', true)
+      .order('id', { ascending: true })
       .range(clientOffset, clientOffset + PAGE_SIZE - 1);
 
     if (cErr) {
@@ -389,7 +423,14 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
   };
 
   const regularClientsToProcess = isSpecificRegularClient
-    ? activeRegularClients.filter((c) => c.email === specificTarget)
+    ? (() => {
+        const existing = activeRegularClients.filter((c) => c.email === specificTarget);
+        if (existing.length > 0) return existing;
+        // Si el cliente fue desactivado, procesar con reglas vacías para liberar sus paquetes.
+        return specificTarget
+          ? [{ id: null, email: specificTarget, rules: { exactConsignees: [], groupKeywords: [] } }]
+          : [];
+      })()
     : activeRegularClients;
 
   // 4. Ejecutar cruce diferencial en PostgreSQL por cada cliente regular usando el motor unificado
@@ -403,12 +444,16 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
       const currentClientPkgs: any[] = [];
       let pkgFrom = 0;
       while (true) {
-        const { data: pagePkgs } = await portalAdmin
+        const { data: pagePkgs, error: pageErr } = await portalAdmin
           .from('paquetes_portal')
           .select('id, nombre_consignatario')
           .eq('usuario_email', targetEmail)
+          .order('id', { ascending: true })
           .range(pkgFrom, pkgFrom + PAGE_SIZE - 1);
 
+        if (pageErr) {
+          throw new Error(`Error al leer paquetes del cliente ${targetEmail}: ${pageErr.message}`);
+        }
         if (!pagePkgs || pagePkgs.length === 0) break;
         currentClientPkgs.push(...pagePkgs);
         if (pagePkgs.length < PAGE_SIZE) break;
@@ -443,12 +488,15 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
         if (hasUsuarioIdColumn) {
           resetPayload.usuario_id = superadminId;
         }
-        for (let i = 0; i < idsToSuperadmin.length; i += 500) {
-          const idChunk = idsToSuperadmin.slice(i, i + 500);
-          await portalAdmin
+        for (let i = 0; i < idsToSuperadmin.length; i += UPDATE_ID_CHUNK) {
+          const idChunk = idsToSuperadmin.slice(i, i + UPDATE_ID_CHUNK);
+          const { error: resetErr } = await portalAdmin
             .from('paquetes_portal')
             .update(resetPayload)
             .in('id', idChunk);
+          if (resetErr) {
+            throw new Error(`Error al liberar paquetes de ${targetEmail}: ${resetErr.message}`);
+          }
         }
       }
 
@@ -460,11 +508,14 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
         if (hasUsuarioIdColumn && coData.id) {
           coPayload.usuario_id = coData.id;
         }
-        for (let i = 0; i < coData.ids.length; i += 500) {
-          await portalAdmin
+        for (let i = 0; i < coData.ids.length; i += UPDATE_ID_CHUNK) {
+          const { error: coErr } = await portalAdmin
             .from('paquetes_portal')
             .update(coPayload)
-            .in('id', coData.ids.slice(i, i + 500));
+            .in('id', coData.ids.slice(i, i + UPDATE_ID_CHUNK));
+          if (coErr) {
+            throw new Error(`Error al reasignar paquetes compartidos hacia ${coEmail}: ${coErr.message}`);
+          }
         }
       }
     }
@@ -481,13 +532,17 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
     const idsToClaim: string[] = [];
     let matchFrom = 0;
     while (true) {
-      const { data: matchedRows } = await portalAdmin
+      const { data: matchedRows, error: matchErr } = await portalAdmin
         .from('paquetes_portal')
         .select('id, usuario_email, nombre_consignatario')
         .or(orFilter)
         .neq('usuario_email', targetEmail)
+        .order('id', { ascending: true })
         .range(matchFrom, matchFrom + PAGE_SIZE - 1);
 
+      if (matchErr) {
+        throw new Error(`Error al buscar paquetes coincidentes para ${targetEmail}: ${matchErr.message}`);
+      }
       if (!matchedRows || matchedRows.length === 0) break;
 
       for (const row of matchedRows) {
@@ -519,11 +574,14 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
         updatePayload.usuario_id = client.id;
       }
 
-      for (let i = 0; i < idsToClaim.length; i += 500) {
-        await portalAdmin
+      for (let i = 0; i < idsToClaim.length; i += UPDATE_ID_CHUNK) {
+        const { error: claimErr } = await portalAdmin
           .from('paquetes_portal')
           .update(updatePayload)
-          .in('id', idsToClaim.slice(i, i + 500));
+          .in('id', idsToClaim.slice(i, i + UPDATE_ID_CHUNK));
+        if (claimErr) {
+          throw new Error(`Error al vincular paquetes para ${targetEmail}: ${claimErr.message}`);
+        }
       }
     }
 

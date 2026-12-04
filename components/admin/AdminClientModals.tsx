@@ -254,7 +254,7 @@ export default function AdminClientModals({
           onCloseAddClientModal();
         }}
         ariaLabelledBy="add-client-modal-title"
-        preventClose={isCreatingClient}
+        preventClose={isCreatingClient || isTibDropdownOpen}
         closeOnBackdropClick={!isTibDropdownOpen && (!hasUnsavedDraft || Boolean(createClientSuccess))}
         maxWidth="600px"
         borderRadius="14px"
