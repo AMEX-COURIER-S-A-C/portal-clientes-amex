@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   Lock,
+  MessageCircle,
   PackageCheck,
   RotateCcw,
   Trash2,
@@ -428,11 +429,27 @@ export default function RotuloSolicitudCard({
       <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
         {!isOperacionView ? (
           <>
-            <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+            <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1.5">
               {!canClientEdit && item.estado !== 'ANULADO' && (
                 <>
-                  <Lock className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Bloqueado en solo lectura (AMEX ya tomó este pedido)</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>
+                      <strong className="text-slate-700">Solo lectura (AMEX ya tomó este pedido).</strong>{' '}
+                      Si quieres editar o eliminar este pedido, comunícate por WhatsApp con AMEX:
+                    </span>
+                  </span>
+                  <a
+                    href={`https://wa.me/51924811106?text=${encodeURIComponent(
+                      `Hola AMEX Courier, por favor necesito editar o eliminar mi pedido ${item.codigo_solicitud} (${item.destinatario_nombre}).`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold transition-colors"
+                  >
+                    <MessageCircle className="w-3 h-3 shrink-0" />
+                    <span>WhatsApp AMEX</span>
+                  </a>
                 </>
               )}
             </div>
