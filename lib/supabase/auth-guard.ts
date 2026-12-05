@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { getPortalAdmin } from '@/lib/supabase/portal-admin';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
-import { isInternalStaffEmail, type PortalRole } from '@/lib/portal/roles';
+import {
+  inferRotulosPerfilFromPermissions,
+  isInternalStaffEmail,
+  type PortalRole,
+  type RotulosPerfil,
+  type RotulosPermissions,
+} from '@/lib/portal/roles';
 
 export interface InternalStaffProfile {
   id: string;
@@ -11,6 +17,10 @@ export interface InternalStaffProfile {
   nombre_completo: string;
   cargo: string | null;
   puede_exportar_excel: boolean;
+  rotulos_perfil: RotulosPerfil;
+  puede_preparar_rotulos: boolean;
+  puede_embalar_rotulos: boolean;
+  puede_despachar_rotulos: boolean;
   activo: boolean;
 }
 
@@ -20,6 +30,8 @@ export interface AuthSessionOk {
   email: string;
   role: PortalRole;
   canExportExcel: boolean;
+  rotulosPerfil: RotulosPerfil;
+  rotulosPermissions: RotulosPermissions;
   internalProfile: InternalStaffProfile | null;
   accessToken: string;
   portalAdmin: SupabaseClient;
@@ -78,15 +90,27 @@ export async function requireAuthSession(
 
   let role: PortalRole = 'cliente';
   let canExportExcel = true;
+  let rotulosPerfil: RotulosPerfil = 'SIN_ACCESO';
+  let rotulosPermissions: RotulosPermissions = {
+    puedePreparar: false,
+    puedeEmbalar: false,
+    puedeDespachar: false,
+  };
   let internalProfile: InternalStaffProfile | null = null;
 
   if (isSuperadminEmail(email)) {
     role = 'superadmin';
     canExportExcel = true;
+    rotulosPerfil = 'SUPERVISOR';
+    rotulosPermissions = {
+      puedePreparar: true,
+      puedeEmbalar: true,
+      puedeDespachar: true,
+    };
   } else if (isInternalStaffEmail(email)) {
     const { data: staffRow, error: staffErr } = await portalAdmin
       .from('usuarios_internos')
-      .select('id, username, auth_email, nombre_completo, cargo, puede_exportar_excel, activo')
+      .select('*')
       .eq('auth_email', email)
       .maybeSingle();
 
@@ -102,7 +126,25 @@ export async function requireAuthSession(
 
     role = 'interno';
     canExportExcel = Boolean(staffRow.puede_exportar_excel);
-    internalProfile = staffRow;
+    rotulosPermissions = {
+      puedePreparar: Boolean(staffRow.puede_preparar_rotulos),
+      puedeEmbalar: Boolean(staffRow.puede_embalar_rotulos),
+      puedeDespachar: Boolean(staffRow.puede_despachar_rotulos),
+    };
+    rotulosPerfil = inferRotulosPerfilFromPermissions(rotulosPermissions);
+    internalProfile = {
+      id: staffRow.id,
+      username: staffRow.username,
+      auth_email: staffRow.auth_email,
+      nombre_completo: staffRow.nombre_completo,
+      cargo: staffRow.cargo ?? null,
+      puede_exportar_excel: canExportExcel,
+      rotulos_perfil: rotulosPerfil,
+      puede_preparar_rotulos: rotulosPermissions.puedePreparar,
+      puede_embalar_rotulos: rotulosPermissions.puedeEmbalar,
+      puede_despachar_rotulos: rotulosPermissions.puedeDespachar,
+      activo: Boolean(staffRow.activo),
+    };
   }
 
   return {
@@ -111,6 +153,8 @@ export async function requireAuthSession(
     email,
     role,
     canExportExcel,
+    rotulosPerfil,
+    rotulosPermissions,
     internalProfile,
     accessToken,
     portalAdmin,

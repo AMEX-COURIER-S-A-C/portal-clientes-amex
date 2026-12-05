@@ -10,10 +10,25 @@ import {
   getStaticRoleFromEmail,
   isInternalStaffEmail,
   type PortalRole,
+  type RotulosPerfil,
+  type RotulosPermissions,
 } from '@/lib/portal/roles';
 import PortalHeader from '@/components/warehouse/PortalHeader';
+import PortalSidebarDrawer from '@/components/portal/PortalSidebarDrawer';
 import { PortalEntryShellSkeleton } from '@/components/ui/PortalSkeletons';
 import { ToastBanner, useToastNotice } from '@/components/ui/ToastBanner';
+
+const EMPTY_ROTULOS_PERMS: RotulosPermissions = {
+  puedePreparar: false,
+  puedeEmbalar: false,
+  puedeDespachar: false,
+};
+
+const FULL_ROTULOS_PERMS: RotulosPermissions = {
+  puedePreparar: true,
+  puedeEmbalar: true,
+  puedeDespachar: true,
+};
 
 interface PortalSessionContextValue {
   user: any;
@@ -21,6 +36,8 @@ interface PortalSessionContextValue {
   isSuperadmin: boolean;
   isInternalStaff: boolean;
   canExportExcel: boolean;
+  rotulosPerfil: RotulosPerfil;
+  rotulosPermissions: RotulosPermissions;
   staffUsername: string | null;
   staffCargo: string | null;
   displayName: string | null;
@@ -53,10 +70,14 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [verifiedRole, setVerifiedRole] = useState<PortalRole | null>(null);
   const [canExportExcel, setCanExportExcel] = useState<boolean>(true);
+  const [rotulosPerfil, setRotulosPerfil] = useState<RotulosPerfil>('SIN_ACCESO');
+  const [rotulosPermissions, setRotulosPermissions] = useState<RotulosPermissions>(EMPTY_ROTULOS_PERMS);
   const [staffUsername, setStaffUsername] = useState<string | null>(null);
   const [staffCargo, setStaffCargo] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [totalSystemCount, setTotalSystemCount] = useState<number>(0);
+  const [rotulosPendingBadge, setRotulosPendingBadge] = useState<number>(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { toast, showToast, clearToast } = useToastNotice();
@@ -120,14 +141,20 @@ export default function PortalShell({ children }: { children: React.ReactNode })
       const email = sessionUser?.email || '';
       const isInternal = isInternalStaffEmail(email);
 
-      // Fail-closed para exportación Excel en cuentas internas hasta confirmar permiso en servidor
+      // Fail-closed para exportación Excel y Rótulos en cuentas internas hasta confirmar permiso en servidor
       if (isInternal) {
         setCanExportExcel(false);
+        setRotulosPerfil('SIN_ACCESO');
+        setRotulosPermissions(EMPTY_ROTULOS_PERMS);
         setStaffUsername(extractInternalUsername(email) || sessionUser?.user_metadata?.username || null);
         setDisplayName(sessionUser?.user_metadata?.nombre_completo || null);
         setStaffCargo(sessionUser?.user_metadata?.cargo || null);
       } else {
+        const staticUserRole = getStaticRoleFromEmail(email);
+        const superPerms = staticUserRole === 'superadmin';
         setCanExportExcel(true);
+        setRotulosPerfil(superPerms ? 'SUPERVISOR' : 'SIN_ACCESO');
+        setRotulosPermissions(superPerms ? FULL_ROTULOS_PERMS : EMPTY_ROTULOS_PERMS);
         setStaffUsername(null);
         setStaffCargo(null);
         setDisplayName(sessionUser?.user_metadata?.nombre_completo || null);
@@ -153,6 +180,16 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           if (json?.ok && isMounted) {
             setVerifiedRole(json.role);
             setCanExportExcel(Boolean(json.canExportExcel));
+            if (json.rotulos_perfil) {
+              setRotulosPerfil(json.rotulos_perfil);
+            }
+            if (json.rotulos_permisos && typeof json.rotulos_permisos === 'object') {
+              setRotulosPermissions({
+                puedePreparar: Boolean(json.rotulos_permisos.puedePreparar),
+                puedeEmbalar: Boolean(json.rotulos_permisos.puedeEmbalar),
+                puedeDespachar: Boolean(json.rotulos_permisos.puedeDespachar),
+              });
+            }
             setStaffUsername(json.username || extractInternalUsername(email) || null);
             setDisplayName(json.nombre_completo || sessionUser?.user_metadata?.nombre_completo || null);
             setStaffCargo(json.cargo || null);
@@ -205,6 +242,35 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     };
   }, [router]);
 
+  useEffect(() => {
+    if (isAuthChecking || !user) return;
+    let active = true;
+    const scope = isSuperadmin || isInternalStaff ? 'operacion' : 'cliente';
+    authFetch(`/api/rotulos-boletas?scope=${scope}&limit=1`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.stats) return;
+        const st = json.stats;
+        if (isSuperadmin || isInternalStaff) {
+          const openCount =
+            (rotulosPermissions.puedePreparar ? Number(st.pendientes || 0) : 0) +
+            (rotulosPermissions.puedeEmbalar ? Number(st.enPreparacion || 0) : 0) +
+            (rotulosPermissions.puedeDespachar ? Number(st.embalados || 0) : 0);
+          setRotulosPendingBadge(
+            isSuperadmin
+              ? Number(st.pendientes || 0) + Number(st.enPreparacion || 0) + Number(st.embalados || 0)
+              : openCount
+          );
+        } else {
+          setRotulosPendingBadge(Number(st.observados || 0));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthChecking, user, isSuperadmin, isInternalStaff, rotulosPermissions, pathname]);
+
   const handleLogout = useCallback(async () => {
     await supabasePortal.auth.signOut();
     router.push('/login');
@@ -222,6 +288,8 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         isSuperadmin,
         isInternalStaff,
         canExportExcel,
+        rotulosPerfil: isSuperadmin ? 'SUPERVISOR' : rotulosPerfil,
+        rotulosPermissions: isSuperadmin ? FULL_ROTULOS_PERMS : rotulosPermissions,
         staffUsername,
         staffCargo,
         displayName,
@@ -252,10 +320,25 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           staffUsername={staffUsername}
           staffCargo={staffCargo}
           displayName={displayName}
+          drawerOpen={drawerOpen}
+          onOpenDrawer={() => setDrawerOpen(true)}
           userMenuOpen={userMenuOpen}
           setUserMenuOpen={setUserMenuOpen}
           userMenuRef={userMenuRef}
           onLogout={handleLogout}
+        />
+
+        <PortalSidebarDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          role={role}
+          isSuperadmin={isSuperadmin}
+          isInternalStaff={isInternalStaff}
+          rotulosPerfil={isSuperadmin ? 'SUPERVISOR' : rotulosPerfil}
+          displayName={displayName}
+          email={user?.email || ''}
+          staffUsername={staffUsername}
+          pendingBadgeCount={rotulosPendingBadge}
         />
 
         <main

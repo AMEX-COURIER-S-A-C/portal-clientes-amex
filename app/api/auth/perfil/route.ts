@@ -11,12 +11,14 @@ export async function GET(req: Request) {
     const auth = await requireAuthSession(req);
     if (!auth.ok) return auth.response;
 
-    const { user, email, role, canExportExcel, internalProfile } = auth;
+    const { user, email, role, canExportExcel, rotulosPerfil, rotulosPermissions, internalProfile } = auth;
 
     return NextResponse.json({
       ok: true,
       role,
       canExportExcel,
+      rotulos_perfil: rotulosPerfil,
+      rotulos_permisos: rotulosPermissions,
       email,
       username: internalProfile?.username || null,
       nombre_completo:

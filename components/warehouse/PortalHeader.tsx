@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, Package, Settings, BarChart3, LogOut } from 'lucide-react';
+import { ChevronDown, Package, Settings, BarChart3, LogOut, Menu, Tags } from 'lucide-react';
 
 export interface PortalHeaderProps {
   user: any;
@@ -12,11 +12,13 @@ export interface PortalHeaderProps {
   staffUsername?: string | null;
   staffCargo?: string | null;
   displayName?: string | null;
-  activeTab?: 'warehouse' | 'configuracion' | 'analiticas';
+  activeTab?: 'warehouse' | 'rotulos-boletas' | 'configuracion' | 'analiticas';
+  drawerOpen?: boolean;
+  onOpenDrawer?: () => void;
   userMenuOpen: boolean;
   setUserMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   userMenuRef: React.RefObject<HTMLDivElement | null>;
-  onSelectTab?: (tab: 'warehouse' | 'configuracion' | 'analiticas') => void;
+  onSelectTab?: (tab: 'warehouse' | 'rotulos-boletas' | 'configuracion' | 'analiticas') => void;
   onLogout: () => void;
 }
 
@@ -28,21 +30,25 @@ export default function PortalHeader({
   staffCargo,
   displayName,
   activeTab,
+  drawerOpen = false,
+  onOpenDrawer,
   userMenuOpen,
   setUserMenuOpen,
   userMenuRef,
   onLogout,
 }: PortalHeaderProps) {
   const pathname = usePathname();
-  const currentTab: 'warehouse' | 'configuracion' | 'analiticas' =
+  const currentTab: 'warehouse' | 'rotulos-boletas' | 'configuracion' | 'analiticas' =
     activeTab ??
-    (pathname?.startsWith('/configuracion')
+    (pathname?.startsWith('/rotulos-boletas')
+      ? 'rotulos-boletas'
+      : pathname?.startsWith('/configuracion')
       ? 'configuracion'
       : pathname?.startsWith('/analiticas')
       ? 'analiticas'
       : 'warehouse');
 
-  const navLinkStyle = (tab: 'warehouse' | 'configuracion' | 'analiticas'): React.CSSProperties => ({
+  const navLinkStyle = (tab: 'warehouse' | 'rotulos-boletas' | 'configuracion' | 'analiticas'): React.CSSProperties => ({
     width: '100%',
     textAlign: 'left',
     padding: '8px 14px',
@@ -58,28 +64,56 @@ export default function PortalHeader({
   return (
     <header style={{ backgroundColor: '#1e2229', color: '#ffffff', height: '56px', display: 'flex', alignItems: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.15)', position: 'sticky', top: 0, zIndex: 40 }}>
       <div className="px-4 sm:px-6 lg:px-8 xl:px-10" style={{ maxWidth: '1400px', width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-        {/* Logo y título */}
-        <Link href="/warehouse" style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, textDecoration: 'none' }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/logo-amex-clean.png"
-            alt="AMEX Courier"
-            width={770}
-            height={196}
-            style={{
-              height: '28px',
-              width: 'auto',
-              objectFit: 'contain',
-              flexShrink: 0,
-            }}
-          />
-          <span
-            className="hidden md:inline"
-            style={{ fontSize: '13px', fontWeight: 700, color: '#f3f4f6', borderLeft: '1px solid #4b5563', paddingLeft: '10px', letterSpacing: '-0.2px', whiteSpace: 'nowrap' }}
-          >
-            Gestor de Almacén AMEX Courier
-          </span>
-        </Link>
+        {/* Hamburguesa izquierda + Logo y título */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          {onOpenDrawer && (
+            <button
+              type="button"
+              onClick={onOpenDrawer}
+              aria-label="Abrir menú lateral de módulos"
+              aria-expanded={drawerOpen}
+              className="amex-focus-ring"
+              style={{
+                background: 'rgba(255,255,255,0.08)',
+                border: '1px solid rgba(255,255,255,0.14)',
+                color: '#ffffff',
+                width: '36px',
+                height: '36px',
+                borderRadius: '8px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+              title="Menú de módulos"
+            >
+              <Menu style={{ width: '18px', height: '18px' }} aria-hidden="true" />
+            </button>
+          )}
+
+          <Link href="/warehouse" style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, textDecoration: 'none' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/logo-amex-clean.png"
+              alt="AMEX Courier"
+              width={770}
+              height={196}
+              style={{
+                height: '28px',
+                width: 'auto',
+                objectFit: 'contain',
+                flexShrink: 0,
+              }}
+            />
+            <span
+              className="hidden md:inline"
+              style={{ fontSize: '13px', fontWeight: 700, color: '#f3f4f6', borderLeft: '1px solid #4b5563', paddingLeft: '10px', letterSpacing: '-0.2px', whiteSpace: 'nowrap' }}
+            >
+              Gestor de Almacén AMEX Courier
+            </span>
+          </Link>
+        </div>
 
         {/* Usuario / Dropdown a la derecha */}
         <div ref={userMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
@@ -125,13 +159,39 @@ export default function PortalHeader({
                 </div>
               </div>
 
+              {!isSuperadmin && (
+                <nav
+                  aria-label="Módulos"
+                  style={{ padding: '6px 0', borderBottom: '1px solid #f3f4f6' }}
+                >
+                  <Link
+                    href="/warehouse"
+                    onClick={() => setUserMenuOpen(false)}
+                    aria-current={currentTab === 'warehouse' ? 'page' : undefined}
+                    style={navLinkStyle('warehouse')}
+                  >
+                    <Package style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
+                    <span>Warehouse</span>
+                  </Link>
+                  <Link
+                    href="/rotulos-boletas"
+                    onClick={() => setUserMenuOpen(false)}
+                    aria-current={currentTab === 'rotulos-boletas' ? 'page' : undefined}
+                    style={navLinkStyle('rotulos-boletas')}
+                  >
+                    <Tags style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
+                    <span>Rótulos y Boletas</span>
+                  </Link>
+                </nav>
+              )}
+
               {isSuperadmin && (
                 <nav
                   aria-label="Administración"
                   style={{ padding: '6px 0', borderBottom: '1px solid #f3f4f6' }}
                 >
                   <div style={{ padding: '4px 14px', fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', color: '#9ca3af', letterSpacing: '0.5px' }}>
-                    Configuración
+                    Módulos y Configuración
                   </div>
 
                   <Link
@@ -142,6 +202,16 @@ export default function PortalHeader({
                   >
                     <Package style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
                     <span>Listado Warehouse</span>
+                  </Link>
+
+                  <Link
+                    href="/rotulos-boletas"
+                    onClick={() => setUserMenuOpen(false)}
+                    aria-current={currentTab === 'rotulos-boletas' ? 'page' : undefined}
+                    style={navLinkStyle('rotulos-boletas')}
+                  >
+                    <Tags style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
+                    <span>Rótulos y Boletas</span>
                   </Link>
 
                   <Link

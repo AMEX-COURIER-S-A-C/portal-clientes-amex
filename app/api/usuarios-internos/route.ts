@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadminSession } from '@/lib/supabase/auth-guard';
 import {
+  inferRotulosPerfilFromPermissions,
   isValidInternalUsername,
   normalizeInternalUsername,
   usernameToInternalAuthEmail,
@@ -77,6 +78,14 @@ export async function POST(req: Request) {
     const rawCargo = body?.cargo ? String(body.cargo).trim() : null;
     const password = String(body?.password || '');
     const puedeExportarExcel = Boolean(body?.puede_exportar_excel);
+    const puedePrepararRotulos = Boolean(body?.puede_preparar_rotulos);
+    const puedeEmbalarRotulos = Boolean(body?.puede_embalar_rotulos);
+    const puedeDespacharRotulos = Boolean(body?.puede_despachar_rotulos);
+    const rotulosPerfil = inferRotulosPerfilFromPermissions({
+      puedePreparar: puedePrepararRotulos,
+      puedeEmbalar: puedeEmbalarRotulos,
+      puedeDespachar: puedeDespacharRotulos,
+    });
 
     if (!rawNombre || rawNombre.length < 2) {
       return NextResponse.json(
@@ -161,6 +170,10 @@ export async function POST(req: Request) {
         nombre_completo: cleanNombre,
         cargo: rawCargo,
         puede_exportar_excel: puedeExportarExcel,
+        rotulos_perfil: rotulosPerfil,
+        puede_preparar_rotulos: puedePrepararRotulos,
+        puede_embalar_rotulos: puedeEmbalarRotulos,
+        puede_despachar_rotulos: puedeDespacharRotulos,
         activo: true,
         creado_por: adminEmail,
         creado_en: nowIso,
@@ -245,6 +258,35 @@ export async function PATCH(req: Request) {
 
     if (typeof body?.puede_exportar_excel === 'boolean') {
       dbUpdates.puede_exportar_excel = body.puede_exportar_excel;
+    }
+
+    const hasRotulosPermChange =
+      typeof body?.puede_preparar_rotulos === 'boolean' ||
+      typeof body?.puede_embalar_rotulos === 'boolean' ||
+      typeof body?.puede_despachar_rotulos === 'boolean';
+
+    if (hasRotulosPermChange) {
+      const nextPreparar =
+        typeof body?.puede_preparar_rotulos === 'boolean'
+          ? body.puede_preparar_rotulos
+          : Boolean(current.puede_preparar_rotulos);
+      const nextEmbalar =
+        typeof body?.puede_embalar_rotulos === 'boolean'
+          ? body.puede_embalar_rotulos
+          : Boolean(current.puede_embalar_rotulos);
+      const nextDespachar =
+        typeof body?.puede_despachar_rotulos === 'boolean'
+          ? body.puede_despachar_rotulos
+          : Boolean(current.puede_despachar_rotulos);
+
+      dbUpdates.puede_preparar_rotulos = nextPreparar;
+      dbUpdates.puede_embalar_rotulos = nextEmbalar;
+      dbUpdates.puede_despachar_rotulos = nextDespachar;
+      dbUpdates.rotulos_perfil = inferRotulosPerfilFromPermissions({
+        puedePreparar: nextPreparar,
+        puedeEmbalar: nextEmbalar,
+        puedeDespachar: nextDespachar,
+      });
     }
 
     if (typeof body?.activo === 'boolean') {

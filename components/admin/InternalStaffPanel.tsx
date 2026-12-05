@@ -23,7 +23,15 @@ import {
 } from 'lucide-react';
 import { authFetch } from '@/lib/portal/authFetch';
 import { normalizeSearchText } from '@/lib/portal/keywords';
-import { isValidInternalUsername, normalizeInternalUsername } from '@/lib/portal/roles';
+import {
+  getPresetPermissionsForPerfil,
+  inferRotulosPerfilFromPermissions,
+  isValidInternalUsername,
+  normalizeInternalUsername,
+  ROTULOS_PERFIL_OPTIONS,
+  type RotulosPerfil,
+  type RotulosPermissions,
+} from '@/lib/portal/roles';
 import { formatDateTimeTIB, UsuarioInternoItem } from '@/lib/portal/types';
 import { ConfigTableSkeletonRows } from '@/components/ui/PortalSkeletons';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
@@ -62,6 +70,132 @@ function generateSecurePassword(length = 12): string {
   return result.join('');
 }
 
+function formatPerfilLabel(perfil?: RotulosPerfil): string {
+  switch (perfil) {
+    case 'ATC_COBRANZA':
+      return 'ATC / Cobranza';
+    case 'ALMACEN':
+      return 'Almacén / Despacho';
+    case 'SUPERVISOR':
+      return 'Supervisor';
+    case 'PERSONALIZADO':
+      return 'Personalizado';
+    default:
+      return 'Sin acceso';
+  }
+}
+
+interface RotulosPermissionsEditorProps {
+  perms: RotulosPermissions;
+  onChange: (next: RotulosPermissions) => void;
+}
+
+function RotulosPermissionsEditor({ perms, onChange }: RotulosPermissionsEditorProps) {
+  const activePerfil = inferRotulosPerfilFromPermissions(perms);
+
+  const handleSelectPerfil = (perfil: RotulosPerfil) => {
+    const preset = getPresetPermissionsForPerfil(perfil);
+    if (preset) onChange(preset);
+  };
+
+  return (
+    <div
+      style={{
+        padding: '12px',
+        borderRadius: '8px',
+        backgroundColor: '#f8fafc',
+        border: '1px solid #e2e8f0',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '10px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+        <strong style={{ fontSize: '12px', color: '#0f172a' }}>
+          Permisos en Módulo Rótulos y Boletas
+        </strong>
+        <span
+          style={{
+            fontSize: '11px',
+            fontWeight: 700,
+            padding: '2px 8px',
+            borderRadius: '999px',
+            backgroundColor: activePerfil === 'SIN_ACCESO' ? '#f1f5f9' : '#eff6ff',
+            color: activePerfil === 'SIN_ACCESO' ? '#475569' : '#1d4ed8',
+            border: `1px solid ${activePerfil === 'SIN_ACCESO' ? '#cbd5e1' : '#bfdbfe'}`,
+          }}
+        >
+          {formatPerfilLabel(activePerfil)}
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+        {ROTULOS_PERFIL_OPTIONS.filter((opt) => opt.id !== 'PERSONALIZADO').map((opt) => {
+          const isSelected = activePerfil === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleSelectPerfil(opt.id)}
+              title={opt.description}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                border: `1px solid ${isSelected ? '#1d4ed8' : '#cbd5e1'}`,
+                backgroundColor: isSelected ? '#1d4ed8' : '#ffffff',
+                color: isSelected ? '#ffffff' : '#334155',
+              }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '11.5px', color: '#334155', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={perms.puedePreparar}
+            onChange={(e) => onChange({ ...perms, puedePreparar: e.target.checked })}
+            style={{ marginTop: '2px', accentColor: '#1d4ed8', cursor: 'pointer' }}
+          />
+          <span>
+            <strong style={{ color: '#0f172a' }}>Revisar y Pasar a En Preparación:</strong> permite observar errores y habilitar avisos en el Módulo 8.
+          </span>
+        </label>
+
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '11.5px', color: '#334155', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={perms.puedeEmbalar}
+            onChange={(e) => onChange({ ...perms, puedeEmbalar: e.target.checked })}
+            style={{ marginTop: '2px', accentColor: '#1d4ed8', cursor: 'pointer' }}
+          />
+          <span>
+            <strong style={{ color: '#0f172a' }}>Embalar y Subir Fotos de Embalaje:</strong> confirma bultos reales y bloquea el paso a Embalado.
+          </span>
+        </label>
+
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '11.5px', color: '#334155', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={perms.puedeDespachar}
+            onChange={(e) => onChange({ ...perms, puedeDespachar: e.target.checked })}
+            style={{ marginTop: '2px', accentColor: '#1d4ed8', cursor: 'pointer' }}
+          />
+          <span>
+            <strong style={{ color: '#0f172a' }}>Subir Boleta y Cerrar Despacho:</strong> adjunta foto/PDF de agencia + códigos obligatorios.
+          </span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export default function InternalStaffPanel({
   staffList,
   isLoadingStaff,
@@ -78,6 +212,11 @@ export default function InternalStaffPanel({
   const [createPassword, setCreatePassword] = useState('');
   const [showCreatePwd, setShowCreatePwd] = useState(true);
   const [createCanExcel, setCreateCanExcel] = useState(false);
+  const [createRotulosPerms, setCreateRotulosPerms] = useState<RotulosPermissions>({
+    puedePreparar: false,
+    puedeEmbalar: false,
+    puedeDespachar: false,
+  });
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createdCreds, setCreatedCreds] = useState<{ username: string; password: string; nombre: string } | null>(null);
@@ -88,6 +227,11 @@ export default function InternalStaffPanel({
   const [editNombre, setEditNombre] = useState('');
   const [editCargo, setEditCargo] = useState('');
   const [editCanExcel, setEditCanExcel] = useState(false);
+  const [editRotulosPerms, setEditRotulosPerms] = useState<RotulosPermissions>({
+    puedePreparar: false,
+    puedeEmbalar: false,
+    puedeDespachar: false,
+  });
   const [isUpdating, setIsUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -127,6 +271,7 @@ export default function InternalStaffPanel({
     setCreatePassword(generateSecurePassword(10));
     setShowCreatePwd(true);
     setCreateCanExcel(false);
+    setCreateRotulosPerms({ puedePreparar: false, puedeEmbalar: false, puedeDespachar: false });
     setCreateError(null);
     setCreatedCreds(null);
     setCopiedCreds(false);
@@ -171,6 +316,9 @@ export default function InternalStaffPanel({
           cargo: createCargo.trim() || null,
           password: createPassword,
           puede_exportar_excel: createCanExcel,
+          puede_preparar_rotulos: createRotulosPerms.puedePreparar,
+          puede_embalar_rotulos: createRotulosPerms.puedeEmbalar,
+          puede_despachar_rotulos: createRotulosPerms.puedeDespachar,
         }),
       });
       const data = await res.json();
@@ -198,6 +346,11 @@ export default function InternalStaffPanel({
     setEditNombre(u.nombre_completo);
     setEditCargo(u.cargo || '');
     setEditCanExcel(Boolean(u.puede_exportar_excel));
+    setEditRotulosPerms({
+      puedePreparar: Boolean(u.puede_preparar_rotulos),
+      puedeEmbalar: Boolean(u.puede_embalar_rotulos),
+      puedeDespachar: Boolean(u.puede_despachar_rotulos),
+    });
     setEditError(null);
   };
 
@@ -215,6 +368,9 @@ export default function InternalStaffPanel({
           nombre_completo: editNombre.trim(),
           cargo: editCargo.trim() || null,
           puede_exportar_excel: editCanExcel,
+          puede_preparar_rotulos: editRotulosPerms.puedePreparar,
+          puede_embalar_rotulos: editRotulosPerms.puedeEmbalar,
+          puede_despachar_rotulos: editRotulosPerms.puedeDespachar,
         }),
       });
       const data = await res.json();
@@ -428,7 +584,7 @@ export default function InternalStaffPanel({
             <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '1px solid #e5e7eb' }}>
               <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Trabajador / Cargo</th>
               <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Usuario (Login)</th>
-              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Exportar Excel</th>
+              <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Permisos (Excel / Rótulos)</th>
               <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
               <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Último Acceso</th>
               <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '330px' }}>Acciones</th>
@@ -520,42 +676,80 @@ export default function InternalStaffPanel({
                       </code>
                     </td>
                     <td style={{ padding: '12px 14px' }}>
-                      {u.puede_exportar_excel ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                        {u.puede_exportar_excel ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              backgroundColor: '#ecfdf5',
+                              color: '#047857',
+                              border: '1px solid #a7f3d0',
+                              padding: '2px 8px',
+                              borderRadius: '12px',
+                              fontSize: '10.5px',
+                              fontWeight: 700,
+                            }}
+                          >
+                            <FileSpreadsheet style={{ width: '11px', height: '11px' }} aria-hidden="true" />
+                            <span>Excel permitido</span>
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              backgroundColor: '#f3f4f6',
+                              color: '#4b5563',
+                              border: '1px solid #e5e7eb',
+                              padding: '2px 8px',
+                              borderRadius: '12px',
+                              fontSize: '10.5px',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <span>Sin Excel</span>
+                          </span>
+                        )}
                         <span
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
-                            backgroundColor: '#ecfdf5',
-                            color: '#047857',
-                            border: '1px solid #a7f3d0',
-                            padding: '3px 8px',
+                            backgroundColor:
+                              u.puede_preparar_rotulos || u.puede_embalar_rotulos || u.puede_despachar_rotulos
+                                ? '#eff6ff'
+                                : '#f8fafc',
+                            color:
+                              u.puede_preparar_rotulos || u.puede_embalar_rotulos || u.puede_despachar_rotulos
+                                ? '#1d4ed8'
+                                : '#64748b',
+                            border: `1px solid ${
+                              u.puede_preparar_rotulos || u.puede_embalar_rotulos || u.puede_despachar_rotulos
+                                ? '#bfdbfe'
+                                : '#e2e8f0'
+                            }`,
+                            padding: '2px 8px',
                             borderRadius: '12px',
-                            fontSize: '11px',
+                            fontSize: '10.5px',
                             fontWeight: 700,
                           }}
                         >
-                          <FileSpreadsheet style={{ width: '11px', height: '11px' }} aria-hidden="true" />
-                          <span>Permitido</span>
+                          <Shield style={{ width: '10px', height: '10px' }} aria-hidden="true" />
+                          <span>
+                            Rótulos:{' '}
+                            {formatPerfilLabel(
+                              inferRotulosPerfilFromPermissions({
+                                puedePreparar: Boolean(u.puede_preparar_rotulos),
+                                puedeEmbalar: Boolean(u.puede_embalar_rotulos),
+                                puedeDespachar: Boolean(u.puede_despachar_rotulos),
+                              })
+                            )}
+                          </span>
                         </span>
-                      ) : (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            backgroundColor: '#f3f4f6',
-                            color: '#4b5563',
-                            border: '1px solid #e5e7eb',
-                            padding: '3px 8px',
-                            borderRadius: '12px',
-                            fontSize: '11px',
-                            fontWeight: 600,
-                          }}
-                        >
-                          <span>Solo consulta</span>
-                        </span>
-                      )}
+                      </div>
                     </td>
                     <td style={{ padding: '12px 14px' }}>
                       {u.activo ? (
@@ -1018,6 +1212,8 @@ export default function InternalStaffPanel({
                   <span>Si está desmarcado, el trabajador podrá buscar, filtrar y ver fotos/PDFs de todos los WR, pero no descargar archivos Excel.</span>
                 </div>
               </label>
+
+              <RotulosPermissionsEditor perms={createRotulosPerms} onChange={setCreateRotulosPerms} />
             </div>
 
             <div style={{ flexShrink: 0, padding: '14px 20px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
@@ -1152,6 +1348,8 @@ export default function InternalStaffPanel({
                     <span>Habilita o revoca el botón y permiso de descarga Excel en tiempo real.</span>
                   </div>
                 </label>
+
+                <RotulosPermissionsEditor perms={editRotulosPerms} onChange={setEditRotulosPerms} />
               </div>
               <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                 <button type="button" disabled={isUpdating} onClick={() => setEditingStaff(null)} className="amex-focus-ring" style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#ffffff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: isUpdating ? 'not-allowed' : 'pointer' }}>

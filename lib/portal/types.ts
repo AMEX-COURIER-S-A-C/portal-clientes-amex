@@ -1,3 +1,4 @@
+import type { RotulosPerfil } from '@/lib/portal/roles';
 import { formatLimaDateForInput, formatLimaDateTimeParts } from '@/lib/portal/limaTime';
 
 export interface PaqueteTIB {
@@ -74,6 +75,10 @@ export interface UsuarioInternoItem {
   nombre_completo: string;
   cargo: string | null;
   puede_exportar_excel: boolean;
+  rotulos_perfil?: RotulosPerfil;
+  puede_preparar_rotulos?: boolean;
+  puede_embalar_rotulos?: boolean;
+  puede_despachar_rotulos?: boolean;
   activo: boolean;
   creado_por: string | null;
   creado_en: string;

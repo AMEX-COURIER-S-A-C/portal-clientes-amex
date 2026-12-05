@@ -1,6 +1,15 @@
 import { isSuperadminEmail } from './superadmin';
-
-export type PortalRole = 'superadmin' | 'interno' | 'cliente';
+export {
+  getPresetPermissionsForPerfil,
+  inferRotulosPerfilFromPermissions,
+  normalizeRotulosPerfil,
+  ROTULOS_PERFIL_OPTIONS,
+  VALID_ROTULOS_PERFILES,
+  type PortalRole,
+  type RotulosPerfil,
+  type RotulosPermissions,
+} from './rotulosPermissions';
+import type { PortalRole } from './rotulosPermissions';
 
 /**
  * Dominio sintético no enrutable usado en Supabase Auth para usuarios internos

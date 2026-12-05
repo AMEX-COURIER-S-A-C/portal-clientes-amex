@@ -606,9 +606,48 @@ export function ConfigurarClientePageSkeleton() {
  * Skeleton de entrada al portal mientras se verifica la sesión en PortalShell.
  * Mantiene exactamente la misma estructura visual que el portal autenticado (sin pantalla oscura de salto).
  */
+export function RotulosPageSkeleton() {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }} aria-busy="true">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <SkeletonBlock width={38} height={38} radius={10} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <SkeletonBlock width={200} height={22} radius={6} />
+            <SkeletonBlock width={280} height={12} radius={4} style={{ maxWidth: '72vw' }} />
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <SkeletonBlock width={140} height={38} radius={8} />
+          <SkeletonBlock width={160} height={38} radius={8} />
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <SkeletonBlock width={90} height={11} radius={4} />
+            <SkeletonBlock width={46} height={22} radius={6} />
+          </div>
+        ))}
+      </div>
+
+      <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <SkeletonBlock width="100%" height={38} radius={8} />
+        <SkeletonBlock width="100%" height={96} radius={10} />
+        <SkeletonBlock width="100%" height={96} radius={10} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Skeleton completo al entrar/recargar cualquier ruta protegida del portal
+ */
 export function PortalEntryShellSkeleton({ pathname }: { pathname?: string | null }) {
   const isConfig = pathname?.startsWith('/configuracion');
   const isAnalytics = pathname?.startsWith('/analiticas');
+  const isRotulos = pathname?.startsWith('/rotulos-boletas');
 
   return (
     <div
@@ -690,6 +729,8 @@ export function PortalEntryShellSkeleton({ pathname }: { pathname?: string | nul
           <AnaliticasPageSkeleton />
         ) : isConfig ? (
           <ConfiguracionPageSkeleton />
+        ) : isRotulos ? (
+          <RotulosPageSkeleton />
         ) : (
           <WarehousePageSkeleton />
         )}
