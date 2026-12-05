@@ -440,15 +440,16 @@ export default function RotuloSolicitudCard({
                     </span>
                   </span>
                   <a
-                    href={`https://wa.me/51924811106?text=${encodeURIComponent(
+                    href={`https://wa.me/51942804464?text=${encodeURIComponent(
                       `Hola AMEX Courier, por favor necesito editar o eliminar mi pedido ${item.codigo_solicitud} (${item.destinatario_nombre}).`
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    title="Escribir por WhatsApp a AMEX (+51 942 804 464)"
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold transition-colors"
                   >
                     <MessageCircle className="w-3 h-3 shrink-0" />
-                    <span>WhatsApp AMEX</span>
+                    <span>WhatsApp AMEX (+51 942 804 464)</span>
                   </a>
                 </>
               )}
