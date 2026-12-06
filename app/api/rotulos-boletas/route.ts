@@ -129,7 +129,7 @@ export async function GET(req: Request) {
     }
 
     if (modalidadParam === 'TERRESTRE' || modalidadParam === 'AEREO') {
-      query = query.eq('agencia_carrier', 'SHALOM').eq('shalom_modalidad', modalidadParam);
+      query = query.eq('modalidad_envio', modalidadParam);
     }
 
     if (searchClean) {

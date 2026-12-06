@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   FileSpreadsheet,
   Plus,
   RefreshCw,
@@ -119,6 +121,7 @@ export default function RotulosBoletasView() {
   const [clientes, setClientes] = useState<ClienteOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
 
   // Modales
   const [formModal, setFormModal] = useState<{
@@ -290,7 +293,7 @@ export default function RotulosBoletasView() {
         },
         {
           header: { value: 'Modalidad', fontWeight: 'bold' as const },
-          cell: (r: SolicitudRotuloAgencia) => ({ value: r.shalom_modalidad || '' }),
+          cell: (r: SolicitudRotuloAgencia) => ({ value: r.modalidad_envio || 'TERRESTRE' }),
           width: 16,
         },
         {
@@ -368,37 +371,79 @@ export default function RotulosBoletasView() {
   const isOperacionView = activeTab === 'operacion' && isStaffOrAdmin;
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
+  // Por defecto colapsado, salvo avisos OBSERVADOS en vista cliente (para atención inmediata)
+  useEffect(() => {
+    if (isOperacionView) return;
+    const observedIds = items
+      .filter((it) => it.estado === 'OBSERVADO')
+      .map((it) => it.id);
+    if (observedIds.length === 0) return;
+    setExpandedIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of observedIds) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [items, isOperacionView]);
+
+  const toggleExpand = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const allExpanded = items.length > 0 && items.every((it) => expandedIds.has(it.id));
+
+  const handleToggleExpandAll = useCallback(() => {
+    if (allExpanded) {
+      setExpandedIds(new Set());
+    } else {
+      setExpandedIds(new Set(items.map((it) => it.id)));
+    }
+  }, [allExpanded, items]);
+
   return (
     <div className="space-y-4">
-      {/* Encabezado del módulo */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1e2229] text-white flex items-center justify-center shrink-0">
+      {/* Encabezado Ejecutivo del Módulo */}
+      <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-4 sm:px-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#1e2229] text-white flex items-center justify-center shrink-0 shadow-xs">
             <Tags className="w-5 h-5 text-[#ff5722]" />
           </div>
-          <div>
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 m-0">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 m-0">
               Rótulos y Boletas de Agencia
             </h1>
-            <p className="text-xs text-slate-600 m-0 mt-0.5">
+            <p className="text-xs text-slate-500 m-0 mt-0.5">
               {isOperacionView
-                ? 'Bandeja operativa AMEX: valida avisos, registra fotos de embalaje y sube boletas con códigos.'
-                : 'Crea avisos para envíos nacionales (Shalom, Olva, Marvisur) y consulta fotos de embalaje y boletas.'}
+                ? 'Control operativo de avisos nacionales, fotos de embalaje y boletas con códigos de recojo.'
+                : 'Registra tus despachos nacionales (Shalom, Olva, Marvisur) y sigue embalaje, boleta y códigos.'}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isSuperadmin && (
-            <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('operacion');
+                  setExpandedIds(new Set());
                   setPage(1);
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                  activeTab === 'operacion' ? 'bg-[#1e2229] text-white' : 'text-slate-600'
+                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-all ${
+                  activeTab === 'operacion'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Operación AMEX
@@ -407,10 +452,13 @@ export default function RotulosBoletasView() {
                 type="button"
                 onClick={() => {
                   setActiveTab('cliente');
+                  setExpandedIds(new Set());
                   setPage(1);
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                  activeTab === 'cliente' ? 'bg-[#1e2229] text-white' : 'text-slate-600'
+                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-all ${
+                  activeTab === 'cliente'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Vista Cliente
@@ -423,10 +471,10 @@ export default function RotulosBoletasView() {
               type="button"
               onClick={handleExportExcel}
               disabled={exportingExcel}
-              className="px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-800 inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>{exportingExcel ? 'Exportando...' : 'Excel'}</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{exportingExcel ? 'Exportando...' : 'Exportar Excel'}</span>
             </button>
           )}
 
@@ -434,9 +482,9 @@ export default function RotulosBoletasView() {
             type="button"
             onClick={loadSolicitudes}
             disabled={loading}
-            className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
             <span>Actualizar</span>
           </button>
 
@@ -444,7 +492,7 @@ export default function RotulosBoletasView() {
             <button
               type="button"
               onClick={() => setFormModal({ open: true, mode: 'create', item: null })}
-              className="px-4 py-2 rounded-lg bg-[#ff5722] hover:bg-[#e64a19] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#ff5722] hover:bg-[#e64a19] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>Nuevo Aviso</span>
@@ -465,15 +513,45 @@ export default function RotulosBoletasView() {
         </div>
       )}
 
-      {/* Tarjetas KPI rápidas clicables */}
+      {/* Tarjetas KPI sobrias con acentos semánticos limpios */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         {(
           [
-            { key: 'PENDIENTE', label: 'Pendientes', count: stats.pendientes, tone: 'border-slate-300 bg-white text-slate-900' },
-            { key: 'OBSERVADO', label: 'Observados', count: stats.observados, tone: 'border-amber-300 bg-amber-50 text-amber-900' },
-            { key: 'EN_PREPARACION', label: 'En Preparación', count: stats.enPreparacion, tone: 'border-sky-300 bg-sky-50 text-sky-900' },
-            { key: 'EMBALADO', label: 'Embalados', count: stats.embalados, tone: 'border-indigo-300 bg-indigo-50 text-indigo-900' },
-            { key: 'DESPACHADO', label: 'Despachados Hoy', count: stats.despachadosHoy, tone: 'border-emerald-300 bg-emerald-50 text-emerald-900' },
+            {
+              key: 'PENDIENTE',
+              label: 'Pendientes',
+              count: stats.pendientes,
+              dot: 'bg-slate-400',
+              activeBorder: 'border-slate-900 ring-1 ring-slate-900/15',
+            },
+            {
+              key: 'OBSERVADO',
+              label: 'Observados',
+              count: stats.observados,
+              dot: 'bg-amber-500',
+              activeBorder: 'border-amber-500 ring-1 ring-amber-500/20',
+            },
+            {
+              key: 'EN_PREPARACION',
+              label: 'En Preparación',
+              count: stats.enPreparacion,
+              dot: 'bg-sky-500',
+              activeBorder: 'border-sky-500 ring-1 ring-sky-500/20',
+            },
+            {
+              key: 'EMBALADO',
+              label: 'Embalados',
+              count: stats.embalados,
+              dot: 'bg-indigo-500',
+              activeBorder: 'border-indigo-500 ring-1 ring-indigo-500/20',
+            },
+            {
+              key: 'DESPACHADO',
+              label: 'Despachados Hoy',
+              count: stats.despachadosHoy,
+              dot: 'bg-emerald-500',
+              activeBorder: 'border-emerald-500 ring-1 ring-emerald-500/20',
+            },
           ] as const
         ).map((kpi) => {
           const active = estado === kpi.key;
@@ -486,12 +564,17 @@ export default function RotulosBoletasView() {
                 setRezagadosOnly(false);
                 setPage(1);
               }}
-              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${kpi.tone} ${
-                active ? 'ring-2 ring-[#ff5722]' : 'hover:shadow-xs'
+              className={`bg-white px-3.5 py-3 rounded-xl border text-left transition-all cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
+                active ? kpi.activeBorder : 'border-slate-200/90 hover:border-slate-300'
               }`}
             >
-              <div className="text-[11px] font-bold opacity-80">{kpi.label}</div>
-              <div className="text-xl font-extrabold mt-0.5 font-mono">{kpi.count}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 truncate">{kpi.label}</span>
+                <span className={`w-2 h-2 rounded-full shrink-0 ${kpi.dot}`} />
+              </div>
+              <div className="text-2xl font-extrabold mt-1 font-mono tabular-nums tracking-tight text-slate-900">
+                {kpi.count}
+              </div>
             </button>
           );
         })}
@@ -530,58 +613,105 @@ export default function RotulosBoletasView() {
         onResetPage={() => setPage(1)}
       />
 
-      {/* Listado agrupado por día (Hora Lima) */}
+      {/* Listado Tabla-Acordeón agrupado por día (Hora Lima) */}
       {loading && items.length === 0 ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-36 rounded-xl bg-white border border-slate-200 animate-pulse" />
+        <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 px-4 flex items-center gap-4 animate-pulse">
+              <div className="h-4 w-28 bg-slate-200 rounded" />
+              <div className="h-4 w-48 bg-slate-100 rounded" />
+              <div className="h-4 flex-1 bg-slate-100 rounded" />
+              <div className="h-6 w-24 bg-slate-200 rounded-full" />
+            </div>
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">
-          <Tags className="w-8 h-8 text-slate-300 mx-auto" />
-          <p className="text-sm font-bold text-slate-800 m-0">
+        <div className="bg-white rounded-xl border border-slate-200/90 p-10 text-center space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="w-11 h-11 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <Tags className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-bold text-slate-900 m-0">
             No se encontraron avisos con los filtros actuales
           </p>
-          <p className="text-xs text-slate-500 m-0">
+          <p className="text-xs text-slate-500 m-0 max-w-md mx-auto">
             {vista === 'bandeja'
-              ? 'Crea un nuevo aviso o cambia a "Historial (Día / Mes / Año)" para consultar días anteriores.'
-              : 'Prueba ampliando el rango de fechas o limpiando los filtros.'}
+              ? 'Crea un nuevo aviso de despacho o cambia a "Historial (Día / Mes / Año)" para consultar días anteriores.'
+              : 'Prueba ampliando el rango de fechas o limpiando los filtros aplicados.'}
           </p>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          {/* Barra compacta sobre el listado: resumen + Expandir/Contraer todos */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <p className="text-xs text-slate-500 m-0">
+              Haz clic en cualquier fila para ver el seguimiento por etapas, códigos de recojo y evidencias.
+            </p>
+            <button
+              type="button"
+              onClick={handleToggleExpandAll}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              {allExpanded ? (
+                <>
+                  <ChevronsDownUp className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Contraer todos</span>
+                </>
+              ) : (
+                <>
+                  <ChevronsUpDown className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Expandir todos</span>
+                </>
+              )}
+            </button>
+          </div>
+
           {groupedByDay.map((group) => (
-            <section key={group.ymd} className="space-y-2.5">
+            <section key={group.ymd} className="space-y-1.5">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 m-0">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-slate-500 m-0">
                   {group.label}
                 </h2>
-                <span className="text-[11px] font-mono font-bold text-slate-500">
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-400">
                   {group.rows.length} {group.rows.length === 1 ? 'aviso' : 'avisos'}
                 </span>
               </div>
 
-              <div className="space-y-3">
-                {group.rows.map((item) => (
-                  <RotuloSolicitudCard
-                    key={item.id}
-                    item={item}
-                    isOperacionView={isOperacionView}
-                    role={role}
-                    currentUserId={user?.id || ''}
-                    perms={rotulosPermissions}
-                    onEdit={(it) => setFormModal({ open: true, mode: 'edit', item: it })}
-                    onDuplicate={(it) => setFormModal({ open: true, mode: 'duplicate', item: it })}
-                    onCancel={handleCancelSolicitud}
-                    onPassToPrep={handlePassToPrep}
-                    onOpenObserve={setObserveTarget}
-                    onOpenPack={setPackTarget}
-                    onOpenDispatch={setDispatchTarget}
-                    onRevertEstado={handleRevertEstado}
-                    onPreviewImage={setPreviewEvidence}
-                  />
-                ))}
+              <div className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+                {/* Encabezado de columnas estilo tabla corporativa (solo escritorio) */}
+                <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-2 bg-slate-50/90 border-b border-slate-200 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+                  <div className="col-span-2">Código / Fecha</div>
+                  <div className="col-span-3">
+                    {isOperacionView ? 'Destinatario / Cliente' : 'Destinatario / Doc'}
+                  </div>
+                  <div className="col-span-3">Agencia y Destino</div>
+                  <div className="col-span-1">Bultos</div>
+                  <div className="col-span-2">Estado</div>
+                  <div className="col-span-1 text-right">Detalle</div>
+                </div>
+
+                <div className="divide-y divide-slate-200/90">
+                  {group.rows.map((item) => (
+                    <RotuloSolicitudCard
+                      key={item.id}
+                      item={item}
+                      isOperacionView={isOperacionView}
+                      role={role}
+                      currentUserId={user?.id || ''}
+                      perms={rotulosPermissions}
+                      expanded={expandedIds.has(item.id)}
+                      onToggleExpand={() => toggleExpand(item.id)}
+                      onEdit={(it) => setFormModal({ open: true, mode: 'edit', item: it })}
+                      onDuplicate={(it) => setFormModal({ open: true, mode: 'duplicate', item: it })}
+                      onCancel={handleCancelSolicitud}
+                      onPassToPrep={handlePassToPrep}
+                      onOpenObserve={setObserveTarget}
+                      onOpenPack={setPackTarget}
+                      onOpenDispatch={setDispatchTarget}
+                      onRevertEstado={handleRevertEstado}
+                      onPreviewImage={setPreviewEvidence}
+                    />
+                  ))}
+                </div>
               </div>
             </section>
           ))}

@@ -5,9 +5,9 @@
 
 import type {
   AgenciaCarrier,
+  ModalidadEnvio,
   RotuloBridgeSlotItem,
   RotuloEstado,
-  ShalomModalidad,
   SolicitudRotuloAgencia,
 } from './types.ts';
 import type { PortalRole, RotulosPermissions } from '../portal/rotulosPermissions.ts';
@@ -42,7 +42,7 @@ export interface SolicitudCreateInput {
   agencia_otra?: string | null;
   shalom_ter_id?: number | null;
   shalom_agencia_nombre?: string | null;
-  shalom_modalidad?: ShalomModalidad | null;
+  modalidad_envio: ModalidadEnvio;
   departamento?: string | null;
   provincia?: string | null;
   distrito?: string | null;
@@ -61,7 +61,7 @@ export interface NormalizedSolicitudFields {
   agencia_otra: string | null;
   shalom_ter_id: number | null;
   shalom_agencia_nombre: string | null;
-  shalom_modalidad: ShalomModalidad | null;
+  modalidad_envio: ModalidadEnvio;
   departamento: string;
   provincia: string;
   distrito: string;
@@ -132,24 +132,26 @@ export function validateAndNormalizeSolicitud(
   const distrito = cleanUpper(raw.distrito, 80);
   const direccionAgencia = cleanUpper(raw.direccion_agencia, 110);
 
+  const modRaw = String(raw.modalidad_envio ?? raw.shalom_modalidad ?? '')
+    .trim()
+    .toUpperCase();
+  if (modRaw !== 'TERRESTRE' && modRaw !== 'AEREO') {
+    return { ok: false, error: 'Selecciona la modalidad de envío obligatoria (Terrestre o Aéreo).' };
+  }
+  const modalidadEnvio: ModalidadEnvio = modRaw;
+
   let agenciaOtra: string | null = null;
   let shalomTerId: number | null = null;
   let shalomAgenciaNombre: string | null = null;
-  let shalomModalidad: ShalomModalidad | null = null;
 
   if (carrierRaw === 'SHALOM') {
     const agName = cleanUpper(raw.shalom_agencia_nombre, 120);
     if (!agName) {
       return { ok: false, error: 'Selecciona tu agencia Shalom de destino en el buscador.' };
     }
-    const modRaw = String(raw.shalom_modalidad || '').trim().toUpperCase();
-    if (modRaw !== 'TERRESTRE' && modRaw !== 'AEREO') {
-      return { ok: false, error: 'Selecciona la modalidad Shalom (Terrestre o Aéreo).' };
-    }
     const parsedTerId = Number(raw.shalom_ter_id);
     shalomTerId = Number.isInteger(parsedTerId) && parsedTerId > 0 ? parsedTerId : null;
     shalomAgenciaNombre = agName;
-    shalomModalidad = modRaw;
   } else {
     if (carrierRaw === 'OTRA') {
       const otra = cleanUpper(raw.agencia_otra, 80);
@@ -183,7 +185,7 @@ export function validateAndNormalizeSolicitud(
       agencia_otra: agenciaOtra,
       shalom_ter_id: shalomTerId,
       shalom_agencia_nombre: shalomAgenciaNombre,
-      shalom_modalidad: shalomModalidad,
+      modalidad_envio: modalidadEnvio,
       departamento,
       provincia,
       distrito,
@@ -407,14 +409,14 @@ export function formatDestinoForModulo8(s: Pick<
   SolicitudRotuloAgencia,
   | 'agencia_carrier'
   | 'shalom_agencia_nombre'
-  | 'shalom_modalidad'
+  | 'modalidad_envio'
   | 'departamento'
   | 'provincia'
   | 'distrito'
   | 'direccion_agencia'
 >): string {
+  const modTag = s.modalidad_envio === 'AEREO' ? '[AÉREO] ' : '';
   if (s.agencia_carrier === 'SHALOM') {
-    const modTag = s.shalom_modalidad === 'AEREO' ? '[AÉREO] ' : '';
     const geo = [s.departamento, s.shalom_agencia_nombre].filter(Boolean).join(' - ');
     const full = s.direccion_agencia ? `${modTag}${geo} (${s.direccion_agencia})` : `${modTag}${geo}`;
     return full.slice(0, 110);
@@ -427,7 +429,7 @@ export function formatDestinoForModulo8(s: Pick<
       deduped.push(part);
     }
   }
-  const full = [...deduped, s.direccion_agencia].filter(Boolean).join(' - ');
+  const full = `${modTag}${[...deduped, s.direccion_agencia].filter(Boolean).join(' - ')}`;
   return full.slice(0, 110);
 }
 

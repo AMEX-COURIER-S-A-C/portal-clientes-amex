@@ -14,7 +14,9 @@ export type AgenciaCarrier =
   | 'CRUZ_DEL_SUR'
   | 'OTRA';
 
-export type ShalomModalidad = 'TERRESTRE' | 'AEREO';
+export type ModalidadEnvio = 'TERRESTRE' | 'AEREO';
+/** Alias retrocompatible para modalidad de envío (Terrestre / Aéreo). */
+export type ShalomModalidad = ModalidadEnvio;
 export type RotuloEvidenciaTipo = 'EMBALAJE' | 'BOLETA';
 export type RotuloVistaMode = 'bandeja' | 'historial';
 export type RotuloFechaTipo = 'creado_en' | 'despachado_en';
@@ -46,7 +48,7 @@ export interface SolicitudRotuloAgencia {
   agencia_otra: string | null;
   shalom_ter_id: number | null;
   shalom_agencia_nombre: string | null;
-  shalom_modalidad: ShalomModalidad | null;
+  modalidad_envio: ModalidadEnvio;
   departamento: string;
   provincia: string;
   distrito: string;

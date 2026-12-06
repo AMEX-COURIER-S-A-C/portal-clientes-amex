@@ -33,6 +33,7 @@ function buildAgencySelectionFromItem(item?: SolicitudRotuloAgencia | null): Nat
     return {
       carrier: 'SHALOM',
       customCarrierName: '',
+      serviceMode: item.modalidad_envio || 'TERRESTRE',
       department: item.departamento || '',
       province: item.provincia || '',
       district: item.distrito || '',
@@ -46,8 +47,8 @@ function buildAgencySelectionFromItem(item?: SolicitudRotuloAgencia | null): Nat
             district: item.distrito || '',
             address: item.direccion_agencia || '',
             groundService: true,
-            airService: item.shalom_modalidad === 'AEREO',
-            serviceMode: item.shalom_modalidad || 'TERRESTRE',
+            airService: item.modalidad_envio === 'AEREO',
+            serviceMode: item.modalidad_envio || 'TERRESTRE',
           }
         : null,
     };
@@ -56,6 +57,7 @@ function buildAgencySelectionFromItem(item?: SolicitudRotuloAgencia | null): Nat
     carrier: item.agencia_carrier,
     customCarrierName: item.agencia_otra || '',
     shalomAgency: null,
+    serviceMode: item.modalidad_envio || null,
     department: item.departamento || '',
     province: item.provincia || '',
     district: item.distrito || '',
@@ -124,12 +126,22 @@ export default function RotuloSolicitudFormModal({
       return;
     }
 
+    const effectiveModalidad =
+      agency.carrier === 'SHALOM'
+        ? agency.shalomAgency?.serviceMode || agency.serviceMode || null
+        : agency.serviceMode || null;
+
+    if (effectiveModalidad !== 'TERRESTRE' && effectiveModalidad !== 'AEREO') {
+      setError('Selecciona la modalidad de envío obligatoria (Terrestre o Aéreo).');
+      return;
+    }
+
     const payload: Record<string, unknown> = {
       agencia_carrier: agency.carrier,
       agencia_otra: agency.carrier === 'OTRA' ? agency.customCarrierName || '' : null,
       shalom_ter_id: agency.carrier === 'SHALOM' ? agency.shalomAgency?.terId || null : null,
       shalom_agencia_nombre: agency.carrier === 'SHALOM' ? agency.shalomAgency?.name || '' : null,
-      shalom_modalidad: agency.carrier === 'SHALOM' ? agency.shalomAgency?.serviceMode || null : null,
+      modalidad_envio: effectiveModalidad,
       departamento: agency.department || '',
       provincia: agency.province || '',
       distrito: agency.district || '',
@@ -324,7 +336,7 @@ export default function RotuloSolicitudFormModal({
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Siglas / Código interno (opcional)
+                      Siglas para el rótulo (opcional)
                     </label>
                     <input
                       type="text"
@@ -353,30 +365,36 @@ export default function RotuloSolicitudFormModal({
 
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Tu referencia interna (opcional — útil si envías varios pedidos al día)
+                      Nombre o número de tu pedido (opcional)
                     </label>
                     <input
                       type="text"
                       maxLength={80}
                       value={referencia}
                       onChange={(e) => setReferencia(e.target.value)}
-                      placeholder="Ej. Pedido Martes #3 - Zapatillas"
+                      placeholder="Ej. Pedido #458 - Zapatillas Nike / Venta Rosa"
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
                     />
+                    <p className="text-[10.5px] text-slate-500 m-0 mt-1">
+                      Solo para que ubiques e identifiques rápido este envío si mandas varios en el mismo día.
+                    </p>
                   </div>
 
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Indicaciones para embalaje / envío (opcional)
+                      Indicaciones para almacén y embalaje (opcional)
                     </label>
                     <textarea
                       rows={2}
                       maxLength={300}
                       value={observaciones}
                       onChange={(e) => setObservaciones(e.target.value)}
-                      placeholder="Ej. Frágil, juntar 2 cajas en un solo bulto grande..."
+                      placeholder="Ej. Frágil (perfumes), consolidar 3 cajas en 1 bulto grande, poner film negro..."
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
                     />
+                    <p className="text-[10.5px] text-slate-500 m-0 mt-1">
+                      Instrucciones físicas de cómo quieres que AMEX embale, junte o proteja tu mercadería.
+                    </p>
                   </div>
                 </div>
               </div>

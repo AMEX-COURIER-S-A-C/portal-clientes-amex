@@ -13,7 +13,7 @@ test('validateAndNormalizeSolicitud valida Shalom, otras agencias y documentos p
     agencia_carrier: 'SHALOM',
     shalom_ter_id: 582,
     shalom_agencia_nombre: 'AREQUIPA - YANAHUARA',
-    shalom_modalidad: 'AEREO',
+    modalidad_envio: 'AEREO',
     departamento: 'AREQUIPA',
     provincia: 'AREQUIPA',
     distrito: 'YANAHUARA',
@@ -29,7 +29,7 @@ test('validateAndNormalizeSolicitud valida Shalom, otras agencias y documentos p
     assert.equal(shalomOk.data.destinatario_nombre, 'YANIRA PEREZ');
     assert.equal(shalomOk.data.destinatario_celular, '987654321');
     assert.equal(shalomOk.data.siglas, 'YA-15');
-    assert.equal(shalomOk.data.shalom_modalidad, 'AEREO');
+    assert.equal(shalomOk.data.modalidad_envio, 'AEREO');
   }
 
   const shalomNoMode = validateAndNormalizeSolicitud({
@@ -41,8 +41,37 @@ test('validateAndNormalizeSolicitud valida Shalom, otras agencias y documentos p
   });
   assert.equal(shalomNoMode.ok, false);
 
+  const olvaNoMode = validateAndNormalizeSolicitud({
+    agencia_carrier: 'OLVA',
+    departamento: 'CUSCO',
+    provincia: 'CUSCO',
+    distrito: 'WANCHAQ',
+    direccion_agencia: 'Av. Cultura 100',
+    destinatario_nombre: 'JUAN QUISPE',
+    destinatario_dni: '12345678',
+    destinatario_celular: '987654321',
+  });
+  assert.equal(olvaNoMode.ok, false);
+
+  const olvaAereoOk = validateAndNormalizeSolicitud({
+    agencia_carrier: 'OLVA',
+    modalidad_envio: 'AEREO',
+    departamento: 'CUSCO',
+    provincia: 'CUSCO',
+    distrito: 'WANCHAQ',
+    direccion_agencia: 'Av. Cultura 100',
+    destinatario_nombre: 'JUAN QUISPE',
+    destinatario_dni: '12345678',
+    destinatario_celular: '987654321',
+  });
+  assert.equal(olvaAereoOk.ok, true);
+  if (olvaAereoOk.ok) {
+    assert.equal(olvaAereoOk.data.modalidad_envio, 'AEREO');
+  }
+
   const badPhone = validateAndNormalizeSolicitud({
     agencia_carrier: 'OLVA',
+    modalidad_envio: 'TERRESTRE',
     departamento: 'CUSCO',
     provincia: 'CUSCO',
     distrito: 'WANCHAQ',
@@ -286,7 +315,7 @@ test('sanitizeSearchForPostgrest limpia operadores reservados y mapSolicitudToMo
     agencia_otra: null,
     shalom_ter_id: null,
     shalom_agencia_nombre: null,
-    shalom_modalidad: null,
+    modalidad_envio: 'AEREO',
     departamento: 'AREQUIPA',
     provincia: 'AREQUIPA',
     distrito: 'AREQUIPA',
@@ -327,6 +356,6 @@ test('sanitizeSearchForPostgrest limpia operadores reservados y mapSolicitudToMo
   });
 
   assert.equal(mapped.slotData.agencia, 'CRUZ DEL SUR');
-  assert.equal(mapped.slotData.destino, 'AREQUIPA - TERMINAL TERRESTRE');
+  assert.equal(mapped.slotData.destino, '[AÉREO] AREQUIPA - TERMINAL TERRESTRE');
   assert.equal(mapped.slotData.totalCajas, '4');
 });

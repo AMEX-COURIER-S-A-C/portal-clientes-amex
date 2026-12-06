@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { Plane, Truck } from 'lucide-react';
 import peruUbigeoRaw from '@/lib/data/peruUbigeo.json';
-import type { AgenciaCarrier } from '@/lib/rotulos/types';
+import type { AgenciaCarrier, ModalidadEnvio } from '@/lib/rotulos/types';
 import { ShalomAgencySelector, type SelectedShalomAgency } from './ShalomAgencySelector';
 
 const PERU_UBIGEO = peruUbigeoRaw as Record<string, Record<string, string[]>>;
@@ -12,6 +13,7 @@ export interface NationalAgencySelection {
   carrier: AgenciaCarrier | null;
   customCarrierName?: string;
   shalomAgency?: SelectedShalomAgency | null;
+  serviceMode?: ModalidadEnvio | null;
   department?: string;
   province?: string;
   district?: string;
@@ -22,6 +24,7 @@ export const INITIAL_NATIONAL_AGENCY_SELECTION: NationalAgencySelection = {
   carrier: null,
   customCarrierName: '',
   shalomAgency: null,
+  serviceMode: null,
   department: '',
   province: '',
   district: '',
@@ -105,6 +108,7 @@ export function NationalAgencySelector({ value, onChange }: NationalAgencySelect
                     ...(switchingBetweenShalomAndOther
                       ? {
                           shalomAgency: null,
+                          serviceMode: null,
                           department: '',
                           province: '',
                           district: '',
@@ -149,6 +153,7 @@ export function NationalAgencySelector({ value, onChange }: NationalAgencySelect
             onChange({
               ...value,
               shalomAgency: ag,
+              serviceMode: ag?.serviceMode ?? null,
               department: ag?.department || '',
               province: ag?.province || '',
               district: ag?.district || '',
@@ -306,6 +311,78 @@ export function NationalAgencySelector({ value, onChange }: NationalAgencySelect
               }
               className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white text-xs text-slate-900"
             />
+          </div>
+
+          {/* Modalidad de envío obligatoria (Terrestre o Aéreo) */}
+          <div className="pt-2 border-t border-slate-200/80 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-900">
+                Modalidad de envío *
+              </span>
+              {value.serviceMode ? (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                    value.serviceMode === 'AEREO'
+                      ? 'bg-sky-50 text-sky-800 border-sky-200'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  }`}
+                >
+                  ✓ Elegido: {value.serviceMode === 'AEREO' ? 'Aéreo' : 'Terrestre'}
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  Obligatorio — elige una opción
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                aria-pressed={value.serviceMode === 'TERRESTRE'}
+                onClick={() => onChange({ ...value, serviceMode: 'TERRESTRE' })}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  value.serviceMode === 'TERRESTRE'
+                    ? 'bg-[#1e2229] text-white border-[#1e2229] shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-900 border-slate-300'
+                }`}
+              >
+                <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
+                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Terrestre</span>
+                </span>
+                <span
+                  className={`text-[10px] block mt-0.5 ${
+                    value.serviceMode === 'TERRESTRE' ? 'text-slate-300' : 'text-slate-500'
+                  }`}
+                >
+                  Estándar · Tarifa más económica
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={value.serviceMode === 'AEREO'}
+                onClick={() => onChange({ ...value, serviceMode: 'AEREO' })}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  value.serviceMode === 'AEREO'
+                    ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                    : 'bg-slate-50 hover:bg-sky-50 text-slate-900 border-slate-300'
+                }`}
+              >
+                <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
+                  <Plane className="w-3.5 h-3.5 shrink-0" />
+                  <span>Aéreo</span>
+                </span>
+                <span
+                  className={`text-[10px] block mt-0.5 ${
+                    value.serviceMode === 'AEREO' ? 'text-sky-100' : 'text-slate-500'
+                  }`}
+                >
+                  Más rápido · Vía aérea
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

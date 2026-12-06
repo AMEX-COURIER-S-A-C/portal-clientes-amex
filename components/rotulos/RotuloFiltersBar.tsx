@@ -120,19 +120,19 @@ export default function RotuloFiltersBar({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-xs">
+    <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
       {/* Fila 1: Selector Bandeja Activos+Hoy vs Historial + Búsqueda + Rezagados */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
+        <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200/90">
           <button
             type="button"
             onClick={() => {
               setVista('bandeja');
               onResetPage();
             }}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
               vista === 'bandeja'
-                ? 'bg-[#1e2229] text-white shadow-xs'
+                ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -147,9 +147,9 @@ export default function RotuloFiltersBar({
               }
               onResetPage();
             }}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
               vista === 'historial'
-                ? 'bg-[#1e2229] text-white shadow-xs'
+                ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -168,8 +168,8 @@ export default function RotuloFiltersBar({
               rezagadosOnly
                 ? 'bg-amber-600 text-white border-amber-600'
                 : rezagadosCount > 0
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                  : 'bg-white text-slate-600 border-slate-300'
+                  ? 'bg-amber-50/80 text-amber-900 border-amber-200 hover:bg-amber-100/80'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
             }`}
             title="Filtrar avisos abiertos de días anteriores (+24 horas sin despachar)"
           >
@@ -177,8 +177,8 @@ export default function RotuloFiltersBar({
             <span>Rezagados (+24h)</span>
             {rezagadosCount > 0 && (
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
-                  rezagadosOnly ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold leading-none ${
+                  rezagadosOnly ? 'bg-white/25 text-white' : 'bg-amber-200/80 text-amber-950'
                 }`}
               >
                 {rezagadosCount}
@@ -195,8 +195,8 @@ export default function RotuloFiltersBar({
                 setSearchQuery(e.target.value);
                 onResetPage();
               }}
-              placeholder="Buscar código ROT, nombre, DNI, N° orden, código recojo..."
-              className="w-full pl-8 pr-8 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white text-xs text-slate-900"
+              placeholder="Buscar código ROT, destinatario, DNI, orden o código de recojo..."
+              className="w-full pl-8 pr-8 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900 transition-colors"
             />
             {searchQuery && (
               <button
@@ -216,17 +216,19 @@ export default function RotuloFiltersBar({
       </div>
 
       {/* Fila 2: Filtros por faceta */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${isOperacionView ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2.5`}>
         {isOperacionView && (
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cliente</label>
+            <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+              Cliente
+            </label>
             <select
               value={selectedClienteId}
               onChange={(e) => {
                 setSelectedClienteId(e.target.value);
                 onResetPage();
               }}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
             >
               <option value="">Todos los clientes</option>
               {clientes.map((c) => (
@@ -239,14 +241,16 @@ export default function RotuloFiltersBar({
         )}
 
         <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Estado</label>
+          <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+            Estado
+          </label>
           <select
             value={estado}
             onChange={(e) => {
               setEstado(e.target.value);
               onResetPage();
             }}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
           >
             <option value="TODOS">Todos</option>
             <option value="ABIERTOS">Solo abiertos (sin despachar)</option>
@@ -260,17 +264,16 @@ export default function RotuloFiltersBar({
         </div>
 
         <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Agencia</label>
+          <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+            Agencia
+          </label>
           <select
             value={agencia}
             onChange={(e) => {
               setAgencia(e.target.value);
-              if (e.target.value !== 'SHALOM' && e.target.value !== 'TODAS') {
-                setModalidad('TODAS');
-              }
               onResetPage();
             }}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
           >
             <option value="TODAS">Todas las agencias</option>
             <option value="SHALOM">Shalom</option>
@@ -283,31 +286,34 @@ export default function RotuloFiltersBar({
         </div>
 
         <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Modalidad Shalom</label>
+          <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+            Modalidad de envío
+          </label>
           <select
             value={modalidad}
             onChange={(e) => {
               setModalidad(e.target.value);
-              if (e.target.value !== 'TODAS') setAgencia('SHALOM');
               onResetPage();
             }}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
           >
             <option value="TODAS">Todas</option>
-            <option value="TERRESTRE">🚚 Terrestre</option>
-            <option value="AEREO">✈ Aéreo</option>
+            <option value="TERRESTRE">Terrestre</option>
+            <option value="AEREO">Aéreo</option>
           </select>
         </div>
 
         <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Orden</label>
+          <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+            Orden
+          </label>
           <select
             value={sortBy}
             onChange={(e) => {
               setSortBy(e.target.value as RotuloSortMode);
               onResetPage();
             }}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
           >
             <option value="recientes">Más recientes primero</option>
             <option value="antiguos">Más antiguos primero (FIFO)</option>
@@ -318,7 +324,7 @@ export default function RotuloFiltersBar({
 
       {/* Fila 3 (solo en Historial): Controles completos de Día / Mes / Año en hora Lima */}
       {vista === 'historial' && (
-        <div className="pt-3 border-t border-slate-200 space-y-2.5">
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {DATE_PRESETS.map((p) => (
               <button
@@ -328,10 +334,10 @@ export default function RotuloFiltersBar({
                   applyDatePreset(p.id);
                   onResetPage();
                 }}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
                   datePreset === p.id
-                    ? 'bg-[#ff5722] text-white border-[#ff5722]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                    ? 'bg-[#1e2229] text-white border-[#1e2229]'
+                    : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
                 }`}
               >
                 {p.label}
@@ -341,7 +347,7 @@ export default function RotuloFiltersBar({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
                 Consultar por fecha de
               </label>
               <select
@@ -350,7 +356,7 @@ export default function RotuloFiltersBar({
                   setFechaTipo(e.target.value as RotuloFechaTipo);
                   onResetPage();
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
               >
                 <option value="creado_en">Creación del aviso</option>
                 <option value="despachado_en">Despacho / Boleta subida</option>
@@ -358,7 +364,7 @@ export default function RotuloFiltersBar({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
                 Mes / Año (Hora Lima)
               </label>
               <div className="flex items-center gap-1">
@@ -367,7 +373,7 @@ export default function RotuloFiltersBar({
                   onClick={() => handleShift(-1)}
                   disabled={!fechaDesde && !fechaHasta}
                   title="Periodo anterior"
-                  className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 disabled:opacity-40 cursor-pointer"
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -377,7 +383,7 @@ export default function RotuloFiltersBar({
                     applyDatePreset(e.target.value ? `month:${e.target.value}` : 'all');
                     onResetPage();
                   }}
-                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
                 >
                   <option value="">Elegir mes...</option>
                   {monthOptions.map((m) => (
@@ -391,7 +397,7 @@ export default function RotuloFiltersBar({
                   onClick={() => handleShift(1)}
                   disabled={!canShiftForward}
                   title="Periodo siguiente"
-                  className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 disabled:opacity-40 cursor-pointer"
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -399,7 +405,9 @@ export default function RotuloFiltersBar({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Desde</label>
+              <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+                Desde
+              </label>
               <div className="relative">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -407,13 +415,15 @@ export default function RotuloFiltersBar({
                   max={todayLima}
                   value={fechaDesde}
                   onChange={(e) => handleManualDate(e.target.value, fechaHasta)}
-                  className="w-full pl-8 pr-2 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                  className="w-full pl-8 pr-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Hasta</label>
+              <label className="block text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-500 mb-1">
+                Hasta
+              </label>
               <div className="relative">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -421,7 +431,7 @@ export default function RotuloFiltersBar({
                   max={todayLima}
                   value={fechaHasta}
                   onChange={(e) => handleManualDate(fechaDesde, e.target.value)}
-                  className="w-full pl-8 pr-2 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                  className="w-full pl-8 pr-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
                 />
               </div>
             </div>
