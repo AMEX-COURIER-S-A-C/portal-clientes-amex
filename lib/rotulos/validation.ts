@@ -415,10 +415,9 @@ export function formatDestinoForModulo8(s: Pick<
   | 'distrito'
   | 'direccion_agencia'
 >): string {
-  const modTag = s.modalidad_envio === 'AEREO' ? '[AÉREO] ' : '';
   if (s.agencia_carrier === 'SHALOM') {
     const geo = [s.departamento, s.shalom_agencia_nombre].filter(Boolean).join(' - ');
-    const full = s.direccion_agencia ? `${modTag}${geo} (${s.direccion_agencia})` : `${modTag}${geo}`;
+    const full = s.direccion_agencia ? `${geo} (${s.direccion_agencia})` : geo;
     return full.slice(0, 110);
   }
 
@@ -429,7 +428,7 @@ export function formatDestinoForModulo8(s: Pick<
       deduped.push(part);
     }
   }
-  const full = `${modTag}${[...deduped, s.direccion_agencia].filter(Boolean).join(' - ')}`;
+  const full = [...deduped, s.direccion_agencia].filter(Boolean).join(' - ');
   return full.slice(0, 110);
 }
 
@@ -441,6 +440,7 @@ export function mapSolicitudToModulo8Slot(s: SolicitudRotuloAgencia): RotuloBrid
       : isOtra
         ? 'OTRA'
         : s.agencia_carrier;
+  const modalidadMapped: ModalidadEnvio = s.modalidad_envio === 'AEREO' ? 'AEREO' : 'TERRESTRE';
 
   return {
     solicitudId: s.id,
@@ -461,6 +461,7 @@ export function mapSolicitudToModulo8Slot(s: SolicitudRotuloAgencia): RotuloBrid
       agenciaOtra: isOtra ? s.agencia_otra || undefined : undefined,
       destino: formatDestinoForModulo8(s),
       siglas: s.siglas || '',
+      modalidad: modalidadMapped,
       totalCajas: String(s.cajas_estimadas || 1),
       totalRotulos: 1,
     },

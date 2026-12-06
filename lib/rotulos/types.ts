@@ -117,6 +117,7 @@ export interface RotuloBridgeSlotItem {
     agenciaOtra?: string;
     destino: string;
     siglas: string;
+    modalidad: ModalidadEnvio;
     totalCajas: string;
     totalRotulos: number;
   };

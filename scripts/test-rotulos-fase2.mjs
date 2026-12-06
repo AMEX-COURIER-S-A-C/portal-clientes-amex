@@ -356,6 +356,7 @@ test('sanitizeSearchForPostgrest limpia operadores reservados y mapSolicitudToMo
   });
 
   assert.equal(mapped.slotData.agencia, 'CRUZ DEL SUR');
-  assert.equal(mapped.slotData.destino, '[AÉREO] AREQUIPA - TERMINAL TERRESTRE');
+  assert.equal(mapped.slotData.modalidad, 'AEREO');
+  assert.equal(mapped.slotData.destino, 'AREQUIPA - TERMINAL TERRESTRE');
   assert.equal(mapped.slotData.totalCajas, '4');
 });
