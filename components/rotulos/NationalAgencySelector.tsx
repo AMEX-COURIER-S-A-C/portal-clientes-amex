@@ -290,13 +290,13 @@ export function NationalAgencySelector({ value, onChange }: NationalAgencySelect
                 Sede o dirección de la agencia de destino
               </label>
               <span className="text-[11px] font-mono text-slate-400">
-                {(value.branchDestination || '').length}/110
+                {(value.branchDestination || '').length}/220
               </span>
             </div>
             <input
               type="text"
               required
-              maxLength={110}
+              maxLength={220}
               value={value.branchDestination || ''}
               onChange={(e) =>
                 onChange({

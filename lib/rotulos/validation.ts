@@ -130,7 +130,7 @@ export function validateAndNormalizeSolicitud(
   const departamento = cleanUpper(raw.departamento, 80);
   const provincia = cleanUpper(raw.provincia, 80);
   const distrito = cleanUpper(raw.distrito, 80);
-  const direccionAgencia = cleanUpper(raw.direccion_agencia, 110);
+  const direccionAgencia = cleanUpper(raw.direccion_agencia, 220);
 
   const modRaw = String(raw.modalidad_envio ?? raw.shalom_modalidad ?? '')
     .trim()
@@ -169,7 +169,7 @@ export function validateAndNormalizeSolicitud(
     if (direccionAgencia.length < 3) {
       return {
         ok: false,
-        error: 'Ingresa la sede o dirección de la agencia de destino (máximo 110 caracteres).',
+        error: 'Ingresa la sede o dirección de la agencia de destino (máximo 220 caracteres).',
       };
     }
   }
@@ -405,6 +405,34 @@ export function validateStaffTransition(
   };
 }
 
+function cleanDestinoSpaces(raw: string | null | undefined): string {
+  return String(raw || '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildUbigeoForRotulo(
+  departamento?: string | null,
+  provincia?: string | null,
+  distrito?: string | null
+): string {
+  return [departamento, provincia, distrito]
+    .map(cleanDestinoSpaces)
+    .filter(Boolean)
+    .join(' / ');
+}
+
+function trimToWordBoundary(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  let cut = text.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(' ');
+  if (lastSpace > maxLen * 0.6) {
+    cut = cut.slice(0, lastSpace);
+  }
+  return cut.replace(/[,;\-\u2013\u2014\s]+$/, '').trim();
+}
+
 export function formatDestinoForModulo8(s: Pick<
   SolicitudRotuloAgencia,
   | 'agencia_carrier'
@@ -415,21 +443,33 @@ export function formatDestinoForModulo8(s: Pick<
   | 'distrito'
   | 'direccion_agencia'
 >): string {
+  const MAX_LEN = 220;
+  const ubigeo = buildUbigeoForRotulo(s.departamento, s.provincia, s.distrito);
+  const dir = cleanDestinoSpaces(s.direccion_agencia);
+
   if (s.agencia_carrier === 'SHALOM') {
-    const geo = [s.departamento, s.shalom_agencia_nombre].filter(Boolean).join(' - ');
-    const full = s.direccion_agencia ? `${geo} (${s.direccion_agencia})` : geo;
-    return full.slice(0, 110);
+    const sede = cleanDestinoSpaces(s.shalom_agencia_nombre);
+    const lastGeo = ubigeo.split(' / ').pop() || '';
+    const head =
+      sede && sede.toUpperCase() !== lastGeo.toUpperCase()
+        ? ubigeo
+          ? `${ubigeo} - ${sede}`
+          : sede
+        : ubigeo;
+
+    if (!dir) return trimToWordBoundary(head, MAX_LEN);
+    const full = `${head} (${dir})`;
+    if (full.length <= MAX_LEN) return full;
+
+    const dirBudget = MAX_LEN - head.length - 3; // ' (' + ')'
+    if (dirBudget < 12) return trimToWordBoundary(head, MAX_LEN);
+
+    const trimmedDir = trimToWordBoundary(dir, dirBudget);
+    return trimmedDir ? `${head} (${trimmedDir})` : trimToWordBoundary(head, MAX_LEN);
   }
 
-  const geoParts = [s.departamento, s.provincia, s.distrito].filter(Boolean);
-  const deduped: string[] = [];
-  for (const part of geoParts) {
-    if (!deduped.length || deduped[deduped.length - 1] !== part) {
-      deduped.push(part);
-    }
-  }
-  const full = [...deduped, s.direccion_agencia].filter(Boolean).join(' - ');
-  return full.slice(0, 110);
+  const full = [ubigeo, dir].filter(Boolean).join(' - ');
+  return trimToWordBoundary(full, MAX_LEN);
 }
 
 export function mapSolicitudToModulo8Slot(s: SolicitudRotuloAgencia): RotuloBridgeSlotItem {

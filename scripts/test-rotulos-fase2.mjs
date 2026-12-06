@@ -357,6 +357,62 @@ test('sanitizeSearchForPostgrest limpia operadores reservados y mapSolicitudToMo
 
   assert.equal(mapped.slotData.agencia, 'CRUZ DEL SUR');
   assert.equal(mapped.slotData.modalidad, 'AEREO');
-  assert.equal(mapped.slotData.destino, 'AREQUIPA - TERMINAL TERRESTRE');
+  assert.equal(mapped.slotData.destino, 'AREQUIPA / AREQUIPA / AREQUIPA - TERMINAL TERRESTRE');
   assert.equal(mapped.slotData.totalCajas, '4');
+
+  const mappedShalom = mapSolicitudToModulo8Slot({
+    id: 'id-2',
+    codigo_solicitud: 'ROT-2026-0002',
+    cliente_id: 'cli-1',
+    cliente_nombre: 'CORPORACION FRAGMANI',
+    creado_por_email: 'fragmani@example.com',
+    estado: 'EN_PREPARACION',
+    agencia_carrier: 'SHALOM',
+    agencia_otra: null,
+    shalom_ter_id: 49,
+    shalom_agencia_nombre: 'PEDRO RUIZ',
+    modalidad_envio: 'TERRESTRE',
+    departamento: 'AMAZONAS',
+    provincia: 'BONGARA',
+    distrito: 'JAZAN',
+    direccion_agencia: 'AV. SACSAHUAMAN N° 513, REF. A MEDIA CUADRA DE LA UGEL',
+    destinatario_nombre: 'ELENA TORRES',
+    destinatario_dni: '74829104',
+    destinatario_celular: '987654321',
+    siglas: 'FRG-02',
+    cajas_estimadas: 2,
+    referencia_cliente: null,
+    observaciones_cliente: null,
+    observado_por_id: null,
+    observado_por_nombre: null,
+    observado_en: null,
+    motivo_observacion: null,
+    preparado_por_id: 'u-atc',
+    preparado_por_nombre: 'MARIA ATC',
+    preparado_en: '2026-12-05T10:00:00Z',
+    embalado_por_id: null,
+    embalado_por_nombre: null,
+    embalado_en: null,
+    bultos_reales: null,
+    notas_embalaje: null,
+    despachado_por_id: null,
+    despachado_por_nombre: null,
+    despachado_en: null,
+    numero_orden: null,
+    codigo_orden: null,
+    codigo_recojo: null,
+    notas_despacho: null,
+    importado_erp_en: null,
+    importado_erp_por: null,
+    erp_lote_id: null,
+    anulado_en: null,
+    anulado_por_email: null,
+    creado_en: '2026-12-05T09:00:00Z',
+    actualizado_en: '2026-12-05T10:00:00Z',
+  });
+
+  assert.equal(
+    mappedShalom.slotData.destino,
+    'AMAZONAS / BONGARA / JAZAN - PEDRO RUIZ (AV. SACSAHUAMAN N° 513, REF. A MEDIA CUADRA DE LA UGEL)'
+  );
 });
