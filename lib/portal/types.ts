@@ -16,6 +16,15 @@ export interface PaqueteTIB {
   actualizado_en: string | null;
 }
 
+export interface SelectedWarehousePhoto {
+  url: string;
+  wr: string;
+  consignatario: string | null;
+  pesoKg: number | null;
+  tipoBulto: string | null;
+  tracking: string | null;
+}
+
 export interface ClientePortalItem {
   id: string;
   nombre_completo: string;

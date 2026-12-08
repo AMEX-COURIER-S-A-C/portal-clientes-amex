@@ -7,7 +7,7 @@ import { authFetch } from '@/lib/portal/authFetch';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
 import { usePortalSession } from '@/components/portal/PortalShell';
 import WarehouseView from '@/components/warehouse/WarehouseView';
-import { PaqueteTIB } from '@/lib/portal/types';
+import { PaqueteTIB, SelectedWarehousePhoto } from '@/lib/portal/types';
 import { getLimaDatePresetRange } from '@/lib/portal/limaTime';
 import {
   DEFAULT_PACKAGE_SORT,
@@ -111,7 +111,7 @@ export default function WarehousePage() {
   const itemsPerPage = 50;
 
   // Modal para ver foto
-  const [selectedPhoto, setSelectedPhoto] = useState<{ url: string; wr: string } | null>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState<SelectedWarehousePhoto | null>(null);
   const [openingPhotoIndex, setOpeningPhotoIndex] = useState<number | null>(null);
   const [photoOpenError, setPhotoOpenError] = useState<string | null>(null);
   const [fallbackPhotoUrl, setFallbackPhotoUrl] = useState<{ url: string; label: string } | null>(null);

@@ -1,12 +1,13 @@
 'use client';
 
 import React from 'react';
-import { Camera, X, ExternalLink } from 'lucide-react';
+import { Camera, X, ExternalLink, User, Scale, Package, Hash } from 'lucide-react';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
 import { parseTibImageUrls } from '@/lib/portal/photo-urls';
+import type { SelectedWarehousePhoto } from '@/lib/portal/types';
 
 export interface PhotoLightboxModalProps {
-  selectedPhoto: { url: string; wr: string } | null;
+  selectedPhoto: SelectedWarehousePhoto | null;
   openingPhotoIndex: number | null;
   photoOpenError: string | null;
   fallbackPhotoUrl: { url: string; label: string } | null;
@@ -29,6 +30,14 @@ export default function PhotoLightboxModal({
       ? `#${rawWr.toUpperCase()}`
       : `#WR${rawWr.toUpperCase()}`
     : '#WR';
+  const consignatarioLabel = selectedPhoto?.consignatario?.trim() || 'CLIENTE AMEX';
+  const numericPeso =
+    selectedPhoto?.pesoKg != null && Number.isFinite(Number(selectedPhoto.pesoKg))
+      ? Number(selectedPhoto.pesoKg)
+      : null;
+  const pesoLabel = numericPeso != null ? `${numericPeso.toFixed(2)} kg` : '—';
+  const tipoBultoLabel = (selectedPhoto?.tipoBulto?.trim() || 'CAJA').toUpperCase();
+  const trackingLabel = selectedPhoto?.tracking?.trim() || '—';
 
   return (
     <NativeModalDialog
@@ -69,7 +78,7 @@ export default function PhotoLightboxModal({
             </button>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '68vh', overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '56vh', overflowY: 'auto' }}>
             {photos.map((imgUrl, photoIdx, arr) => (
               <div
                 key={`${imgUrl}-${photoIdx}`}
@@ -109,11 +118,64 @@ export default function PhotoLightboxModal({
                   alt={`Paquete ${selectedPhoto.wr} - Foto ${photoIdx + 1}`}
                   loading={photoIdx > 0 ? 'lazy' : 'eager'}
                   decoding="async"
-                  style={{ maxWidth: '100%', maxHeight: arr.length > 1 ? '54vh' : '65vh', objectFit: 'contain' }}
+                  style={{ maxWidth: '100%', maxHeight: arr.length > 1 ? '46vh' : '54vh', objectFit: 'contain' }}
                 />
               </div>
             ))}
           </div>
+
+          <dl
+            aria-label="Datos del paquete"
+            className="grid grid-cols-2 sm:grid-cols-[minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(0,0.85fr)_minmax(0,1.5fr)] gap-x-3 gap-y-2.5"
+            style={{
+              margin: '12px 0 0',
+              padding: '10px 12px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              userSelect: 'text',
+            }}
+          >
+            <div className="col-span-2 sm:col-span-1 min-w-0">
+              <dt style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '2px' }}>
+                <User style={{ width: '11px', height: '11px', color: '#ff5722', flexShrink: 0 }} aria-hidden="true" />
+                <span>Consignatario</span>
+              </dt>
+              <dd style={{ margin: 0, fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                {consignatarioLabel}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '2px' }}>
+                <Scale style={{ width: '11px', height: '11px', color: '#ff5722', flexShrink: 0 }} aria-hidden="true" />
+                <span>Peso</span>
+              </dt>
+              <dd style={{ margin: 0, fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.3, whiteSpace: 'nowrap' }}>
+                {pesoLabel}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '2px' }}>
+                <Package style={{ width: '11px', height: '11px', color: '#ff5722', flexShrink: 0 }} aria-hidden="true" />
+                <span>Tipo de bulto</span>
+              </dt>
+              <dd style={{ margin: 0, fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.3, textTransform: 'uppercase' }}>
+                {tipoBultoLabel}
+              </dd>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1 min-w-0">
+              <dt style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '2px' }}>
+                <Hash style={{ width: '11px', height: '11px', color: '#ff5722', flexShrink: 0 }} aria-hidden="true" />
+                <span>Tracking</span>
+              </dt>
+              <dd style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#0f172a', fontFamily: 'var(--font-mono), monospace', lineHeight: 1.3, wordBreak: 'break-all' }}>
+                {trackingLabel}
+              </dd>
+            </div>
+          </dl>
 
           {(photoOpenError || fallbackPhotoUrl) && (
             <div

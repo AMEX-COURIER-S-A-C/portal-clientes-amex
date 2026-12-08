@@ -39,6 +39,7 @@ import {
   formatDateTimeTIB,
   getEstadoTexto,
   PaqueteTIB,
+  SelectedWarehousePhoto,
   TIPOS_EMPAQUE,
 } from '@/lib/portal/types';
 
@@ -104,7 +105,7 @@ export interface WarehouseViewProps {
   handleSearchClick: () => void;
   handleClearFilters: () => void;
   onRetryFetch: () => void;
-  onSelectPhoto: (photo: { url: string; wr: string }) => void;
+  onSelectPhoto: (photo: SelectedWarehousePhoto) => void;
   onShowErrorToast: (msg: string) => void;
 }
 
@@ -1374,7 +1375,14 @@ export default function WarehouseView({
                             type="button"
                             className="amex-focus-ring"
                             onClick={() => {
-                              onSelectPhoto({ url: pkg.tib_imagen_url!, wr: pkg.numero_recibo_bodega });
+                              onSelectPhoto({
+                                url: pkg.tib_imagen_url!,
+                                wr: pkg.numero_recibo_bodega,
+                                consignatario: pkg.nombre_consignatario,
+                                pesoKg: pkg.peso_kg,
+                                tipoBulto: pkg.tipo_empaque,
+                                tracking: pkg.tracking || null,
+                              });
                               trackPortalEvent({
                                 usuario_email: userEmail,
                                 tipo_evento: 'VER_FOTO_ALMACEN',
