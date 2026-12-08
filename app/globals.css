@@ -18,6 +18,7 @@
   --sap-danger: #dc2626;
   --amex-brand: #ff5722;
   --amex-focus-ring: #ff5722;
+  --amex-header-height: 56px;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.08);
@@ -25,6 +26,10 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: calc(var(--amex-header-height) + env(safe-area-inset-top) + 16px);
+  }
+
   html,
   body {
     font-family: var(--font-inter), 'Inter', system-ui, sans-serif;
@@ -85,7 +90,30 @@
 }
 
 .skip-link:focus-visible {
-  top: 12px;
+  top: calc(12px + env(safe-area-inset-top));
+}
+
+/* Cabecera superior fija con soporte de safe-area y elevación sutil al hacer scroll */
+.amex-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  width: 100%;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.amex-sticky-header[data-scrolled="true"] {
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amex-sticky-header {
+    transition: none;
+  }
 }
 
 /* Contenedor scrollable de tablas accesible por teclado */

@@ -1058,7 +1058,7 @@ export default function AdminConfigView({
               </span>
             </div>
 
-            <div ref={tibTableRef} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', overflow: 'hidden', scrollMarginTop: '72px' }}>
+            <div ref={tibTableRef} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', overflow: 'hidden', scrollMarginTop: 'calc(72px + env(safe-area-inset-top))' }}>
               <TablePaginationBar
                 position="top"
                 currentPage={tibCatalogPage}

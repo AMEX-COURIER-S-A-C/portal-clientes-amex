@@ -547,11 +547,11 @@ export function ConfigurarClientePageSkeleton() {
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: '#f1f5f9', display: 'flex', flexDirection: 'column' }} aria-busy="true">
       <header
+        className="amex-sticky-header"
         style={{
           backgroundColor: '#111827',
-          borderBottom: '1px solid #1f2937',
-          padding: '10px 16px',
-          minHeight: '62px',
+          padding: 'calc(10px + env(safe-area-inset-top)) 16px 10px 16px',
+          minHeight: 'calc(62px + env(safe-area-inset-top))',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -661,16 +661,14 @@ export function PortalEntryShellSkeleton({ pathname }: { pathname?: string | nul
     >
       {/* Header fiel al PortalHeader */}
       <header
+        className="amex-sticky-header"
         style={{
           backgroundColor: '#1e2229',
           color: '#ffffff',
-          height: '56px',
+          paddingTop: 'env(safe-area-inset-top)',
+          minHeight: 'calc(56px + env(safe-area-inset-top))',
           display: 'flex',
           alignItems: 'center',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.15)',
-          position: 'sticky',
-          top: 0,
-          zIndex: 40,
         }}
       >
         <div
@@ -678,6 +676,7 @@ export function PortalEntryShellSkeleton({ pathname }: { pathname?: string | nul
           style={{
             maxWidth: '1400px',
             width: '100%',
+            height: '56px',
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',

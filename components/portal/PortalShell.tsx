@@ -90,9 +90,6 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   useEffect(() => {
     document.documentElement.classList.add('amex-client-portal');
     document.body.classList.add('amex-client-portal');
-    document.documentElement.style.overflowY = 'auto';
-    document.body.style.overflowY = 'auto';
-    document.body.style.height = 'auto';
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -104,22 +101,29 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     return () => {
       document.documentElement.classList.remove('amex-client-portal');
       document.body.classList.remove('amex-client-portal');
-      document.documentElement.style.overflowY = '';
-      document.body.style.overflowY = '';
-      document.body.style.height = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
   useEffect(() => {
     if (!userMenuOpen) return;
+    const openScrollY = window.scrollY;
     const handleClickOutside = (e: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
     };
+    const handleWindowScroll = () => {
+      if (Math.abs(window.scrollY - openScrollY) >= 8) {
+        setUserMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('scroll', handleWindowScroll);
+    };
   }, [userMenuOpen]);
 
   useEffect(() => {

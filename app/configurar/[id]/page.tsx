@@ -10,6 +10,7 @@ import { cleanExactString } from '@/lib/portal/keywords';
 import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
 import { ConfigurarClientePageSkeleton } from '@/components/ui/PortalSkeletons';
+import { useIsScrolled } from '@/components/portal/useIsScrolled';
 import { ToastBanner, useToastNotice } from '@/components/ui/ToastBanner';
 import MatchingPreviewBox from '@/components/admin/MatchingPreviewBox';
 import {
@@ -65,6 +66,7 @@ export default function ConfigurarClientePage() {
   const [loadErrorMessage, setLoadErrorMessage] = useState<string | null>(null);
   const [isResending, setIsResending] = useState(false);
   const { toast, showToast, clearToast } = useToastNotice();
+  const isScrolled = useIsScrolled();
 
   const handleResendActivation = async () => {
     if (!email || isResending) return;
@@ -295,7 +297,21 @@ export default function ConfigurarClientePage() {
       </a>
 
       {/* 1. Header Superior */}
-      <header style={{ backgroundColor: '#111827', borderBottom: '1px solid #1f2937', color: '#ffffff', padding: '10px 16px', minHeight: '62px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', position: 'sticky', top: 0, zIndex: 40 }}>
+      <header
+        className="amex-sticky-header"
+        data-scrolled={isScrolled ? 'true' : 'false'}
+        style={{
+          backgroundColor: '#111827',
+          color: '#ffffff',
+          padding: 'calc(10px + env(safe-area-inset-top)) 16px 10px 16px',
+          minHeight: 'calc(62px + env(safe-area-inset-top))',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px',
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', minWidth: 0 }}>
           <img
             src="/images/logo-amex-clean.png"

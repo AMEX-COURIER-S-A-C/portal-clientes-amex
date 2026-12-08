@@ -701,7 +701,7 @@ export default function WarehouseView({
                   borderRadius: '10px',
                   border: '1px solid #cbd5e1',
                   boxShadow: '0 14px 32px rgba(15, 23, 42, 0.18)',
-                  zIndex: 80,
+                  zIndex: 30,
                   overflow: 'hidden',
                 }}
               >
@@ -1248,7 +1248,7 @@ export default function WarehouseView({
       {/* Tabla Principal Estilo TIB */}
       <div
         ref={tableContainerRef}
-        style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', overflow: 'hidden', scrollMarginTop: '72px' }}
+        style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', overflow: 'hidden', scrollMarginTop: 'calc(72px + env(safe-area-inset-top))' }}
       >
         <TablePaginationBar
           position="top"

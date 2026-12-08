@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, Package, Settings, BarChart3, LogOut, Menu, Tags } from 'lucide-react';
+import { useIsScrolled } from '@/components/portal/useIsScrolled';
 
 export interface PortalHeaderProps {
   user: any;
@@ -38,6 +39,7 @@ export default function PortalHeader({
   onLogout,
 }: PortalHeaderProps) {
   const pathname = usePathname();
+  const isScrolled = useIsScrolled();
   const currentTab: 'warehouse' | 'rotulos-boletas' | 'configuracion' | 'analiticas' =
     activeTab ??
     (pathname?.startsWith('/rotulos-boletas')
@@ -62,8 +64,19 @@ export default function PortalHeader({
   });
 
   return (
-    <header style={{ backgroundColor: '#1e2229', color: '#ffffff', height: '56px', display: 'flex', alignItems: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.15)', position: 'sticky', top: 0, zIndex: 40 }}>
-      <div className="px-4 sm:px-6 lg:px-8 xl:px-10" style={{ maxWidth: '1400px', width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+    <header
+      className="amex-sticky-header"
+      data-scrolled={isScrolled ? 'true' : 'false'}
+      style={{
+        backgroundColor: '#1e2229',
+        color: '#ffffff',
+        paddingTop: 'env(safe-area-inset-top)',
+        minHeight: 'calc(56px + env(safe-area-inset-top))',
+        display: 'flex',
+        alignItems: 'center',
+      }}
+    >
+      <div className="px-4 sm:px-6 lg:px-8 xl:px-10" style={{ maxWidth: '1400px', width: '100%', height: '56px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
         {/* Hamburguesa izquierda + Logo y título */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           {onOpenDrawer && (
