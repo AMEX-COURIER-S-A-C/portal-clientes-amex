@@ -66,27 +66,16 @@ export async function POST(
 
     const isSuper = auth.role === 'superadmin';
     if (tipoRaw === 'EMBALAJE') {
-      if (!isSuper && !auth.rotulosPermissions.puedeEmbalar) {
+      if (!isSuper && !auth.rotulosPermissions.puedeEmbalar && !auth.rotulosPermissions.puedeDespachar) {
         return NextResponse.json(
           { error: 'No tienes permiso para subir fotos de embalaje.' },
           { status: 403 }
         );
       }
-      if (solicitud.estado !== 'EN_PREPARACION' && solicitud.estado !== 'EMBALADO' && !isSuper) {
+      if (solicitud.estado !== 'EN_PREPARACION' && !isSuper) {
         return NextResponse.json(
-          { error: 'Solo se pueden subir fotos de embalaje en avisos En Preparación o Embalados.' },
+          { error: 'Solo se pueden subir fotos de embalaje en avisos En Preparación.' },
           { status: 409 }
-        );
-      }
-      if (
-        solicitud.estado === 'EMBALADO' &&
-        !isSuper &&
-        !(auth.rotulosPermissions.puedePreparar && auth.rotulosPermissions.puedeDespachar) &&
-        solicitud.embalado_por_id !== auth.user.id
-      ) {
-        return NextResponse.json(
-          { error: 'Solo quien embaló este pedido, Supervisor o Gerencia puede añadir más fotos.' },
-          { status: 403 }
         );
       }
     } else {
@@ -96,13 +85,13 @@ export async function POST(
           { status: 403 }
         );
       }
-      if (solicitud.estado !== 'EMBALADO' && !isSuper) {
+      if (solicitud.estado !== 'EN_PREPARACION' && !isSuper) {
         return NextResponse.json(
           {
             error:
               solicitud.estado === 'DESPACHADO'
                 ? 'Un envío despachado solo puede ser modificado por Gerencia (Superadmin).'
-                : 'Primero debe completarse el paso de Embalado (con fotos) antes de subir la boleta.',
+                : 'El aviso debe estar En Preparación antes de subir la boleta.',
           },
           { status: 409 }
         );
@@ -284,11 +273,8 @@ export async function DELETE(
       );
     }
 
-    // No permitir dejar un envío EMBALADO o DESPACHADO con 0 evidencias del tipo obligatorio
-    if (
-      (solicitud.estado === 'EMBALADO' && ev.tipo === 'EMBALAJE') ||
-      (solicitud.estado === 'DESPACHADO' && (ev.tipo === 'BOLETA' || ev.tipo === 'EMBALAJE'))
-    ) {
+    // No permitir dejar un envío DESPACHADO sin su boleta obligatoria (EMBALAJE es opcional)
+    if (solicitud.estado === 'DESPACHADO' && ev.tipo === 'BOLETA') {
       const { count } = await auth.portalAdmin
         .from('solicitudes_rotulo_evidencias')
         .select('id', { count: 'exact', head: true })

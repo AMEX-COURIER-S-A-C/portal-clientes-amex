@@ -112,10 +112,9 @@ export default function RotulosBoletasView() {
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<RotulosStats>({
     pendientes: 0,
-    observados: 0,
     enPreparacion: 0,
-    embalados: 0,
-    despachadosHoy: 0,
+    despachados: 0,
+    anulados: 0,
     rezagados24h: 0,
   });
   const [clientes, setClientes] = useState<ClienteOption[]>([]);
@@ -371,17 +370,17 @@ export default function RotulosBoletasView() {
   const isOperacionView = activeTab === 'operacion' && isStaffOrAdmin;
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
-  // Por defecto colapsado, salvo avisos OBSERVADOS en vista cliente (para atención inmediata)
+  // Por defecto colapsado, salvo avisos en PENDIENTE con nota de corrección en vista cliente
   useEffect(() => {
     if (isOperacionView) return;
-    const observedIds = items
-      .filter((it) => it.estado === 'OBSERVADO')
+    const returnedIds = items
+      .filter((it) => it.estado === 'PENDIENTE' && Boolean(it.motivo_observacion))
       .map((it) => it.id);
-    if (observedIds.length === 0) return;
+    if (returnedIds.length === 0) return;
     setExpandedIds((prev) => {
       let changed = false;
       const next = new Set(prev);
-      for (const id of observedIds) {
+      for (const id of returnedIds) {
         if (!next.has(id)) {
           next.add(id);
           changed = true;
@@ -513,8 +512,8 @@ export default function RotulosBoletasView() {
         </div>
       )}
 
-      {/* Tarjetas KPI sobrias con acentos semánticos limpios */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      {/* 3 tarjetas KPI operativas (Anulados disponible en filtro Estado) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {(
           [
             {
@@ -525,13 +524,6 @@ export default function RotulosBoletasView() {
               activeBorder: 'border-slate-900 ring-1 ring-slate-900/15',
             },
             {
-              key: 'OBSERVADO',
-              label: 'Observados',
-              count: stats.observados,
-              dot: 'bg-amber-500',
-              activeBorder: 'border-amber-500 ring-1 ring-amber-500/20',
-            },
-            {
               key: 'EN_PREPARACION',
               label: 'En Preparación',
               count: stats.enPreparacion,
@@ -539,16 +531,9 @@ export default function RotulosBoletasView() {
               activeBorder: 'border-sky-500 ring-1 ring-sky-500/20',
             },
             {
-              key: 'EMBALADO',
-              label: 'Embalados',
-              count: stats.embalados,
-              dot: 'bg-indigo-500',
-              activeBorder: 'border-indigo-500 ring-1 ring-indigo-500/20',
-            },
-            {
               key: 'DESPACHADO',
-              label: 'Despachados Hoy',
-              count: stats.despachadosHoy,
+              label: 'Despachados',
+              count: stats.despachados,
               dot: 'bg-emerald-500',
               activeBorder: 'border-emerald-500 ring-1 ring-emerald-500/20',
             },

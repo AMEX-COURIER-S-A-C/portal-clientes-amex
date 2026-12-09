@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { SolicitudRotuloAgencia, SolicitudRotuloEvidencia } from './types';
+import type {
+  RotuloEstado,
+  SolicitudRotuloAgencia,
+  SolicitudRotuloEvidencia,
+} from './types';
 import { buildSignedEvidenceViewPath } from './evidenceLink';
 
 export interface PortalClienteRecord {
@@ -68,13 +72,11 @@ export async function fetchEvidencesBySolicitudIds(
 }
 
 export function sortSolicitudesByUrgencia(rows: SolicitudRotuloAgencia[]): SolicitudRotuloAgencia[] {
-  const priority: Record<string, number> = {
-    OBSERVADO: 0,
-    PENDIENTE: 1,
-    EN_PREPARACION: 2,
-    EMBALADO: 3,
-    DESPACHADO: 4,
-    ANULADO: 5,
+  const priority: Record<RotuloEstado, number> = {
+    PENDIENTE: 0,
+    EN_PREPARACION: 1,
+    DESPACHADO: 2,
+    ANULADO: 3,
   };
   return [...rows].sort((a, b) => {
     const pDiff = (priority[a.estado] ?? 9) - (priority[b.estado] ?? 9);

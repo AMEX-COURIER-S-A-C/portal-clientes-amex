@@ -64,20 +64,11 @@ function getEstadoConfig(estado: RotuloEstado): {
   switch (estado) {
     case 'PENDIENTE':
       return {
-        label: 'Pendiente de revisión',
+        label: 'Pendiente',
         shortLabel: 'Pendiente',
         pillClasses: 'bg-slate-100 text-slate-700 border-slate-200',
         dotClass: 'bg-slate-400',
         accentBorder: 'border-l-slate-300',
-        stepIndex: 0,
-      };
-    case 'OBSERVADO':
-      return {
-        label: 'Requiere corrección',
-        shortLabel: 'Observado',
-        pillClasses: 'bg-amber-50 text-amber-800 border-amber-200',
-        dotClass: 'bg-amber-500',
-        accentBorder: 'border-l-amber-500',
         stepIndex: 0,
       };
     case 'EN_PREPARACION':
@@ -89,15 +80,6 @@ function getEstadoConfig(estado: RotuloEstado): {
         accentBorder: 'border-l-sky-500',
         stepIndex: 1,
       };
-    case 'EMBALADO':
-      return {
-        label: 'Embalado en AMEX',
-        shortLabel: 'Embalado',
-        pillClasses: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-        dotClass: 'bg-indigo-500',
-        accentBorder: 'border-l-indigo-500',
-        stepIndex: 2,
-      };
     case 'DESPACHADO':
       return {
         label: 'Despachado en agencia',
@@ -105,7 +87,7 @@ function getEstadoConfig(estado: RotuloEstado): {
         pillClasses: 'bg-emerald-50 text-emerald-800 border-emerald-200',
         dotClass: 'bg-emerald-500',
         accentBorder: 'border-l-emerald-500',
-        stepIndex: 3,
+        stepIndex: 2,
       };
     case 'ANULADO':
       return {
@@ -215,13 +197,12 @@ export default function RotuloSolicitudCard({
   const embalajeFiles = (item.evidencias || []).filter((e) => e.tipo === 'EMBALAJE');
   const boletaFiles = (item.evidencias || []).filter((e) => e.tipo === 'BOLETA');
 
-  const canClientEdit = item.estado === 'PENDIENTE' || item.estado === 'OBSERVADO';
+  const canClientEdit = item.estado === 'PENDIENTE';
   const canPrep = isSuper || perms.puedePreparar;
   const canPack = isSuper || perms.puedeEmbalar;
   const canDispatch = isSuper || perms.puedeDespachar;
 
   const isSamePreparer = Boolean(item.preparado_por_id && item.preparado_por_id === currentUserId);
-  const isSamePacker = Boolean(item.embalado_por_id && item.embalado_por_id === currentUserId);
 
   const agencyName = getAgencyName(item);
   const isShalom = item.agencia_carrier === 'SHALOM';
@@ -265,12 +246,12 @@ export default function RotuloSolicitudCard({
   const milestones = [
     {
       key: 'creado',
-      label: 'Registrado',
+      label: 'Pendiente',
       Icon: ClipboardList,
       timestamp: formatShortLimaStamp(item.creado_en),
       actor: isOperacionView ? item.cliente_nombre : null,
       reached: estadoCfg.stepIndex >= 0,
-      current: estadoCfg.stepIndex === 0 && item.estado !== 'OBSERVADO',
+      current: estadoCfg.stepIndex === 0,
     },
     {
       key: 'preparacion',
@@ -282,22 +263,13 @@ export default function RotuloSolicitudCard({
       current: estadoCfg.stepIndex === 1,
     },
     {
-      key: 'embalado',
-      label: 'Embalado',
-      Icon: Box,
-      timestamp: formatShortLimaStamp(item.embalado_en),
-      actor: isOperacionView ? item.embalado_por_nombre : null,
-      reached: estadoCfg.stepIndex >= 2,
-      current: estadoCfg.stepIndex === 2,
-    },
-    {
       key: 'despachado',
       label: 'Despachado',
       Icon: isAir ? Plane : Truck,
       timestamp: formatShortLimaStamp(item.despachado_en),
       actor: isOperacionView ? item.despachado_por_nombre : null,
-      reached: estadoCfg.stepIndex >= 3,
-      current: estadoCfg.stepIndex === 3,
+      reached: estadoCfg.stepIndex >= 2,
+      current: estadoCfg.stepIndex === 2,
     },
   ];
 
@@ -475,10 +447,10 @@ export default function RotuloSolicitudCard({
       {expanded && (
         <div className="border-t border-slate-200/80 bg-[#FAFBFD]">
           <div className="p-4 sm:p-5 space-y-4">
-            {/* 1. Stepper Corporativo en 2 niveles: círculos conectados arriba, textos debajo sin cruce */}
+            {/* 1. Stepper Corporativo de 3 etapas */}
             {item.estado !== 'ANULADO' ? (
               <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-4">
-                <ol className="grid grid-cols-2 gap-y-4 gap-x-3 sm:grid-cols-4 sm:gap-0 list-none m-0 p-0">
+                <ol className="grid grid-cols-1 gap-y-4 sm:grid-cols-3 sm:gap-0 list-none m-0 p-0">
                   {milestones.map((step, idx) => {
                     const isCompleted = step.reached && (!step.current || item.estado === 'DESPACHADO');
                     const isActive = step.current && item.estado !== 'DESPACHADO';
@@ -565,13 +537,13 @@ export default function RotuloSolicitudCard({
               </div>
             )}
 
-            {/* Alerta destacada si está OBSERVADO */}
-            {item.estado === 'OBSERVADO' && item.motivo_observacion && (
+            {/* Alerta si fue devuelto a PENDIENTE con nota de corrección */}
+            {item.estado === 'PENDIENTE' && item.motivo_observacion && (
               <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <strong className="block text-amber-900">
-                    Observado por {item.observado_por_nombre || 'AMEX Courier'} — requiere tu corrección:
+                    Devuelto por {item.observado_por_nombre || 'AMEX Courier'} — revisa o corrige:
                   </strong>
                   <p className="m-0 mt-0.5 text-amber-900/90 leading-relaxed">{item.motivo_observacion}</p>
                 </div>
@@ -907,13 +879,13 @@ export default function RotuloSolicitudCard({
                         type="button"
                         onClick={() => onEdit(item)}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                          item.estado === 'OBSERVADO'
+                          item.motivo_observacion
                             ? 'bg-amber-600 hover:bg-amber-700 text-white'
                             : 'bg-[#1e2229] hover:bg-slate-800 text-white'
                         }`}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>{item.estado === 'OBSERVADO' ? 'Corregir ahora' : 'Editar'}</span>
+                        <span>{item.motivo_observacion ? 'Corregir ahora' : 'Editar'}</span>
                       </button>
 
                       <button
@@ -933,9 +905,8 @@ export default function RotuloSolicitudCard({
                 <div className="text-[11px] text-slate-500">
                   {item.estado === 'PENDIENTE' && !canPrep && 'Esperando validación de ATC / Cobranza'}
                   {item.estado === 'EN_PREPARACION' &&
-                    !canPack &&
-                    'Disponible en Módulo 8 · esperando embalaje'}
-                  {item.estado === 'EMBALADO' && !canDispatch && 'Embalado · esperando carga de boleta'}
+                    !canDispatch &&
+                    'Disponible en Módulo 8 · esperando despacho'}
                   {item.estado === 'DESPACHADO' &&
                     item.importado_erp_por &&
                     `Módulo 8: importado por ${item.importado_erp_por}`}
@@ -943,27 +914,6 @@ export default function RotuloSolicitudCard({
 
                 <div className="flex flex-wrap items-center gap-2 ml-auto">
                   {item.estado === 'PENDIENTE' && canPrep && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onOpenObserve(item)}
-                        className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-50 text-xs font-bold text-amber-800 inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>Observar</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPassToPrep(item)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#1e2229] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <PackageCheck className="w-3.5 h-3.5" />
-                        <span>Pasar a En Preparación</span>
-                      </button>
-                    </>
-                  )}
-
-                  {item.estado === 'OBSERVADO' && canPrep && (
                     <button
                       type="button"
                       onClick={() => onPassToPrep(item)}
@@ -983,32 +933,17 @@ export default function RotuloSolicitudCard({
                           className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-50 text-xs font-bold text-amber-800 inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Devolver a Observado</span>
+                          <span>Devolver a Pendiente</span>
                         </button>
                       )}
                       {canPack && (
                         <button
                           type="button"
                           onClick={() => onOpenPack(item)}
-                          className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Box className="w-3.5 h-3.5" />
-                          <span>Embalar y Subir Fotos</span>
-                        </button>
-                      )}
-                    </>
-                  )}
-
-                  {item.estado === 'EMBALADO' && (
-                    <>
-                      {(isSupervisor || (perms.puedeEmbalar && isSamePacker)) && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenPack(item)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Editar fotos embalaje</span>
+                          <span>Embalaje / Fotos</span>
                         </button>
                       )}
                       {canDispatch && (
@@ -1027,7 +962,7 @@ export default function RotuloSolicitudCard({
                   {item.estado === 'DESPACHADO' && isSuper && (
                     <button
                       type="button"
-                      onClick={() => onRevertEstado(item, 'EMBALADO')}
+                      onClick={() => onRevertEstado(item, 'EN_PREPARACION')}
                       className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />

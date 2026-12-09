@@ -164,7 +164,7 @@ function RotulosPermissionsEditor({ perms, onChange }: RotulosPermissionsEditorP
             style={{ marginTop: '2px', accentColor: '#1d4ed8', cursor: 'pointer' }}
           />
           <span>
-            <strong style={{ color: '#0f172a' }}>Revisar y Pasar a En Preparación:</strong> permite observar errores y habilitar avisos en el Módulo 8.
+            <strong style={{ color: '#0f172a' }}>Revisar y Pasar a En Preparación:</strong> permite habilitar avisos en el Módulo 8 o devolverlos a Pendiente para corrección.
           </span>
         </label>
 
@@ -176,7 +176,7 @@ function RotulosPermissionsEditor({ perms, onChange }: RotulosPermissionsEditorP
             style={{ marginTop: '2px', accentColor: '#1d4ed8', cursor: 'pointer' }}
           />
           <span>
-            <strong style={{ color: '#0f172a' }}>Embalar y Subir Fotos de Embalaje:</strong> confirma bultos reales y bloquea el paso a Embalado.
+            <strong style={{ color: '#0f172a' }}>Registrar Embalaje y Fotos (Opcional):</strong> confirma bultos reales y sube fotos de embalaje dentro de En Preparación.
           </span>
         </label>
 

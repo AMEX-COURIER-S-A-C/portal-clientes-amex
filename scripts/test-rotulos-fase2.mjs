@@ -83,16 +83,14 @@ test('validateAndNormalizeSolicitud valida Shalom, otras agencias y documentos p
   assert.equal(badPhone.ok, false);
 });
 
-test('canClientMutateEstado bloquea edición apenas sale de PENDIENTE u OBSERVADO', () => {
+test('canClientMutateEstado bloquea edición apenas sale de PENDIENTE', () => {
   assert.equal(canClientMutateEstado('PENDIENTE'), true);
-  assert.equal(canClientMutateEstado('OBSERVADO'), true);
   assert.equal(canClientMutateEstado('EN_PREPARACION'), false);
-  assert.equal(canClientMutateEstado('EMBALADO'), false);
   assert.equal(canClientMutateEstado('DESPACHADO'), false);
   assert.equal(canClientMutateEstado('ANULADO'), false);
 });
 
-test('validateStaffTransition hace cumplir permisos granulares por área y flujo estricto', () => {
+test('validateStaffTransition hace cumplir permisos granulares y flujo simplificado de 4 estados', () => {
   const atcPerms = { puedePreparar: true, puedeEmbalar: false, puedeDespachar: true };
   const almacenPerms = { puedePreparar: false, puedeEmbalar: true, puedeDespachar: true };
   const supervisorPerms = { puedePreparar: true, puedeEmbalar: true, puedeDespachar: true };
@@ -140,8 +138,33 @@ test('validateStaffTransition hace cumplir permisos granulares por área y flujo
   });
   assert.equal(atcPrep.ok, true);
 
-  // No se puede saltar EN_PREPARACION -> DESPACHADO sin pasar por EMBALADO
-  const skipEmbalado = validateStaffTransition({
+  // No se puede saltar PENDIENTE -> DESPACHADO sin pasar por EN_PREPARACION
+  const skipPrep = validateStaffTransition({
+    solicitud: {
+      estado: 'PENDIENTE',
+      agencia_carrier: 'SHALOM',
+      preparado_por_id: null,
+      embalado_por_id: null,
+      bultos_reales: 1,
+      numero_orden: null,
+      codigo_orden: null,
+      codigo_recojo: null,
+    },
+    targetEstado: 'DESPACHADO',
+    actorRole: 'superadmin',
+    actorUserId: 'u-admin',
+    perms: supervisorPerms,
+    bultosReales: 1,
+    numeroOrden: '95294190',
+    codigoOrden: '7HH7',
+    codigoRecojo: '4921',
+    embalajeEvidenceCount: 0,
+    boletaEvidenceCount: 1,
+  });
+  assert.equal(skipPrep.ok, false);
+
+  // EN_PREPARACION -> DESPACHADO exige bultos_reales >= 1 y boleta, pero fotos de embalaje son opcionales
+  const despachoMissingBultos = validateStaffTransition({
     solicitud: {
       estado: 'EN_PREPARACION',
       agencia_carrier: 'SHALOM',
@@ -153,46 +176,25 @@ test('validateStaffTransition hace cumplir permisos granulares por área y flujo
       codigo_recojo: null,
     },
     targetEstado: 'DESPACHADO',
-    actorRole: 'superadmin',
-    actorUserId: 'u-admin',
-    perms: supervisorPerms,
+    actorRole: 'interno',
+    actorUserId: 'u-alm',
+    perms: almacenPerms,
+    bultosReales: 0,
     numeroOrden: '95294190',
     codigoOrden: '7HH7',
     codigoRecojo: '4921',
-    embalajeEvidenceCount: 1,
+    embalajeEvidenceCount: 0,
     boletaEvidenceCount: 1,
   });
-  assert.equal(skipEmbalado.ok, false);
+  assert.equal(despachoMissingBultos.ok, false);
 
-  // EMBALADO exige mínimo 1 foto de embalaje y bultos >= 1
-  const embNoPhoto = validateStaffTransition({
+  // SHALOM EN_PREPARACION -> DESPACHADO exige boleta + 3 códigos obligatorios (numero_orden, codigo_orden, codigo_recojo)
+  const shalomMissingCodigoOrden = validateStaffTransition({
     solicitud: {
       estado: 'EN_PREPARACION',
       agencia_carrier: 'SHALOM',
       preparado_por_id: 'u-atc',
       embalado_por_id: null,
-      bultos_reales: null,
-      numero_orden: null,
-      codigo_orden: null,
-      codigo_recojo: null,
-    },
-    targetEstado: 'EMBALADO',
-    actorRole: 'interno',
-    actorUserId: 'u-alm',
-    perms: almacenPerms,
-    bultosReales: 3,
-    embalajeEvidenceCount: 0,
-    boletaEvidenceCount: 0,
-  });
-  assert.equal(embNoPhoto.ok, false);
-
-  // SHALOM -> DESPACHADO exige boleta + 3 códigos obligatorios (numero_orden, codigo_orden, codigo_recojo)
-  const shalomMissingCodigoOrden = validateStaffTransition({
-    solicitud: {
-      estado: 'EMBALADO',
-      agencia_carrier: 'SHALOM',
-      preparado_por_id: 'u-atc',
-      embalado_por_id: 'u-alm',
       bultos_reales: 3,
       numero_orden: null,
       codigo_orden: null,
@@ -205,18 +207,19 @@ test('validateStaffTransition hace cumplir permisos granulares por área y flujo
     numeroOrden: '95294190',
     codigoOrden: '',
     codigoRecojo: '4921',
-    embalajeEvidenceCount: 1,
+    embalajeEvidenceCount: 0,
     boletaEvidenceCount: 1,
   });
   assert.equal(shalomMissingCodigoOrden.ok, false);
 
-  const shalomDespachoOk = validateStaffTransition({
+  // SHALOM EN_PREPARACION -> DESPACHADO pasa con 0 fotos de embalaje (opcionales)
+  const shalomDespachoSinFotosEmbalaje = validateStaffTransition({
     solicitud: {
-      estado: 'EMBALADO',
+      estado: 'EN_PREPARACION',
       agencia_carrier: 'SHALOM',
       preparado_por_id: 'u-atc',
-      embalado_por_id: 'u-alm',
-      bultos_reales: 3,
+      embalado_por_id: null,
+      bultos_reales: null,
       numero_orden: null,
       codigo_orden: null,
       codigo_recojo: null,
@@ -225,21 +228,22 @@ test('validateStaffTransition hace cumplir permisos granulares por área y flujo
     actorRole: 'interno',
     actorUserId: 'u-atc',
     perms: atcPerms,
+    bultosReales: 3,
     numeroOrden: '95294190',
     codigoOrden: '7HH7',
     codigoRecojo: '4921',
-    embalajeEvidenceCount: 1,
+    embalajeEvidenceCount: 0,
     boletaEvidenceCount: 1,
   });
-  assert.equal(shalomDespachoOk.ok, true);
+  assert.equal(shalomDespachoSinFotosEmbalaje.ok, true);
 
-  // Otras agencias no exigen codigo_orden, pero sí numero_orden + codigo_recojo + boleta
+  // Otras agencias no exigen codigo_orden, pero sí numero_orden + codigo_recojo + boleta + bultos
   const olvaDespachoOk = validateStaffTransition({
     solicitud: {
-      estado: 'EMBALADO',
+      estado: 'EN_PREPARACION',
       agencia_carrier: 'OLVA',
       preparado_por_id: 'u-atc',
-      embalado_por_id: 'u-alm',
+      embalado_por_id: null,
       bultos_reales: 1,
       numero_orden: null,
       codigo_orden: null,
@@ -251,34 +255,57 @@ test('validateStaffTransition hace cumplir permisos granulares por área y flujo
     perms: atcPerms,
     numeroOrden: 'OLV-2026-881',
     codigoRecojo: '9912',
-    embalajeEvidenceCount: 1,
+    embalajeEvidenceCount: 0,
     boletaEvidenceCount: 1,
   });
   assert.equal(olvaDespachoOk.ok, true);
 
-  // Otro embalador distinto no puede revertir EMBALADO -> EN_PREPARACION; el mismo sí, y Supervisor también
-  const otherPackerRevert = validateStaffTransition({
+  // Otro colaborador sin supervisión no puede devolver EN_PREPARACION -> PENDIENTE
+  const otherPreparerRevert = validateStaffTransition({
     solicitud: {
-      estado: 'EMBALADO',
+      estado: 'EN_PREPARACION',
       agencia_carrier: 'SHALOM',
-      preparado_por_id: 'u-atc',
-      embalado_por_id: 'u-alm-1',
-      bultos_reales: 2,
+      preparado_por_id: 'u-atc-1',
+      embalado_por_id: null,
+      bultos_reales: null,
       numero_orden: null,
       codigo_orden: null,
       codigo_recojo: null,
     },
-    targetEstado: 'EN_PREPARACION',
+    targetEstado: 'PENDIENTE',
     actorRole: 'interno',
-    actorUserId: 'u-alm-2',
-    perms: almacenPerms,
-    embalajeEvidenceCount: 1,
+    actorUserId: 'u-atc-2',
+    perms: atcPerms,
+    motivoObservacion: '',
+    embalajeEvidenceCount: 0,
     boletaEvidenceCount: 0,
   });
-  assert.equal(otherPackerRevert.ok, false);
-  if (!otherPackerRevert.ok) assert.equal(otherPackerRevert.status, 403);
+  assert.equal(otherPreparerRevert.ok, false);
+  if (!otherPreparerRevert.ok) assert.equal(otherPreparerRevert.status, 403);
 
-  // Solo Superadmin puede revertir DESPACHADO -> EMBALADO
+  // El mismo preparador sí puede devolver EN_PREPARACION -> PENDIENTE incluso sin motivo obligatorio
+  const samePreparerRevert = validateStaffTransition({
+    solicitud: {
+      estado: 'EN_PREPARACION',
+      agencia_carrier: 'SHALOM',
+      preparado_por_id: 'u-atc-1',
+      embalado_por_id: null,
+      bultos_reales: null,
+      numero_orden: null,
+      codigo_orden: null,
+      codigo_recojo: null,
+    },
+    targetEstado: 'PENDIENTE',
+    actorRole: 'interno',
+    actorUserId: 'u-atc-1',
+    perms: atcPerms,
+    motivoObservacion: '',
+    embalajeEvidenceCount: 0,
+    boletaEvidenceCount: 0,
+  });
+  assert.equal(samePreparerRevert.ok, true);
+
+  // Solo Superadmin puede revertir DESPACHADO -> EN_PREPARACION
   const supervisorTryReopen = validateStaffTransition({
     solicitud: {
       estado: 'DESPACHADO',
@@ -290,15 +317,35 @@ test('validateStaffTransition hace cumplir permisos granulares por área y flujo
       codigo_orden: '7HH7',
       codigo_recojo: '4921',
     },
-    targetEstado: 'EMBALADO',
+    targetEstado: 'EN_PREPARACION',
     actorRole: 'interno',
     actorUserId: 'u-sup',
     perms: supervisorPerms,
-    embalajeEvidenceCount: 1,
+    embalajeEvidenceCount: 0,
     boletaEvidenceCount: 1,
   });
   assert.equal(supervisorTryReopen.ok, false);
   if (!supervisorTryReopen.ok) assert.equal(supervisorTryReopen.status, 403);
+
+  const superadminReopen = validateStaffTransition({
+    solicitud: {
+      estado: 'DESPACHADO',
+      agencia_carrier: 'SHALOM',
+      preparado_por_id: 'u-atc',
+      embalado_por_id: 'u-alm',
+      bultos_reales: 2,
+      numero_orden: '95294190',
+      codigo_orden: '7HH7',
+      codigo_recojo: '4921',
+    },
+    targetEstado: 'EN_PREPARACION',
+    actorRole: 'superadmin',
+    actorUserId: 'u-admin',
+    perms: supervisorPerms,
+    embalajeEvidenceCount: 0,
+    boletaEvidenceCount: 1,
+  });
+  assert.equal(superadminReopen.ok, true);
 });
 
 test('sanitizeSearchForPostgrest limpia operadores reservados y mapSolicitudToModulo8Slot mapea correctamente', () => {

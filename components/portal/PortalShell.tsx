@@ -258,15 +258,16 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         if (isSuperadmin || isInternalStaff) {
           const openCount =
             (rotulosPermissions.puedePreparar ? Number(st.pendientes || 0) : 0) +
-            (rotulosPermissions.puedeEmbalar ? Number(st.enPreparacion || 0) : 0) +
-            (rotulosPermissions.puedeDespachar ? Number(st.embalados || 0) : 0);
+            (rotulosPermissions.puedeEmbalar || rotulosPermissions.puedeDespachar
+              ? Number(st.enPreparacion || 0)
+              : 0);
           setRotulosPendingBadge(
             isSuperadmin
-              ? Number(st.pendientes || 0) + Number(st.enPreparacion || 0) + Number(st.embalados || 0)
+              ? Number(st.pendientes || 0) + Number(st.enPreparacion || 0)
               : openCount
           );
         } else {
-          setRotulosPendingBadge(Number(st.observados || 0));
+          setRotulosPendingBadge(Number(st.pendientes || 0));
         }
       })
       .catch(() => {});

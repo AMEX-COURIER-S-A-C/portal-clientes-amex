@@ -1,8 +1,6 @@
 export type RotuloEstado =
   | 'PENDIENTE'
-  | 'OBSERVADO'
   | 'EN_PREPARACION'
-  | 'EMBALADO'
   | 'DESPACHADO'
   | 'ANULADO';
 
@@ -91,10 +89,9 @@ export interface SolicitudRotuloAgencia {
 
 export interface RotulosStats {
   pendientes: number;
-  observados: number;
   enPreparacion: number;
-  embalados: number;
-  despachadosHoy: number;
+  despachados: number;
+  anulados: number;
   rezagados24h: number;
 }
 

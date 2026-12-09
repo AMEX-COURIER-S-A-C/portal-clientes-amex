@@ -23,18 +23,14 @@ export const VALID_AGENCIA_CARRIERS = new Set<AgenciaCarrier>([
 
 export const VALID_ROTULO_ESTADOS = new Set<RotuloEstado>([
   'PENDIENTE',
-  'OBSERVADO',
   'EN_PREPARACION',
-  'EMBALADO',
   'DESPACHADO',
   'ANULADO',
 ]);
 
 export const OPEN_ROTULO_ESTADOS: readonly RotuloEstado[] = [
   'PENDIENTE',
-  'OBSERVADO',
   'EN_PREPARACION',
-  'EMBALADO',
 ];
 
 export interface SolicitudCreateInput {
@@ -202,7 +198,7 @@ export function validateAndNormalizeSolicitud(
 }
 
 export function canClientMutateEstado(estado: RotuloEstado): boolean {
-  return estado === 'PENDIENTE' || estado === 'OBSERVADO';
+  return estado === 'PENDIENTE';
 }
 
 export interface TransitionValidationInput {
@@ -263,8 +259,8 @@ export function validateStaffTransition(
     return { ok: false, status: 409, error: `La solicitud ya se encuentra en estado ${targetEstado}.` };
   }
 
-  // 1. PENDIENTE -> EN_PREPARACION | OBSERVADO | ANULADO
-  if (current === 'PENDIENTE' && (targetEstado === 'EN_PREPARACION' || targetEstado === 'OBSERVADO')) {
+  // 1. PENDIENTE -> EN_PREPARACION | ANULADO
+  if (current === 'PENDIENTE' && targetEstado === 'EN_PREPARACION') {
     if (!isSuper && !perms.puedePreparar) {
       return {
         ok: false,
@@ -272,68 +268,31 @@ export function validateStaffTransition(
         error: 'No tienes permiso para revisar o pasar pedidos a En Preparación.',
       };
     }
-    if (targetEstado === 'OBSERVADO' && !String(motivoObservacion || '').trim()) {
-      return { ok: false, status: 400, error: 'Indica el motivo de observación para el cliente.' };
-    }
     return { ok: true, isReversion: false };
   }
 
-  if ((current === 'PENDIENTE' || current === 'OBSERVADO') && targetEstado === 'ANULADO') {
+  if (current === 'PENDIENTE' && targetEstado === 'ANULADO') {
     if (!isSuper) {
       return { ok: false, status: 403, error: 'Solo el cliente o Gerencia pueden anular la solicitud.' };
     }
     return { ok: true, isReversion: false };
   }
 
-  // 2. OBSERVADO -> EN_PREPARACION (si Superadmin o ATC aprueba sin esperar al cliente)
-  if (current === 'OBSERVADO' && targetEstado === 'EN_PREPARACION') {
-    if (!isSuper && !perms.puedePreparar) {
-      return { ok: false, status: 403, error: 'No tienes permiso para pasar a En Preparación.' };
-    }
-    return { ok: true, isReversion: false };
-  }
-
-  // 3. EN_PREPARACION -> EMBALADO
-  if (current === 'EN_PREPARACION' && targetEstado === 'EMBALADO') {
-    if (!isSuper && !perms.puedeEmbalar) {
-      return {
-        ok: false,
-        status: 403,
-        error: 'No tienes permiso para embalar pedidos ni subir fotos de embalaje.',
-      };
-    }
-    const bultos = Number(bultosReales ?? solicitud.bultos_reales ?? 0);
-    if (!Number.isInteger(bultos) || bultos < 1 || bultos > 500) {
-      return { ok: false, status: 400, error: 'Ingresa la cantidad real de bultos/cajas (mínimo 1).' };
-    }
-    if (embalajeEvidenceCount < 1) {
-      return {
-        ok: false,
-        status: 400,
-        error: 'Debes subir al menos 1 foto del embalaje antes de marcar como Embalado.',
-      };
-    }
-    return { ok: true, isReversion: false };
-  }
-
-  // 4. EN_PREPARACION -> PENDIENTE | OBSERVADO (reversión antes de embalar)
-  if (current === 'EN_PREPARACION' && (targetEstado === 'PENDIENTE' || targetEstado === 'OBSERVADO')) {
+  // 2. EN_PREPARACION -> PENDIENTE (devolver al cliente para corrección, nota opcional)
+  if (current === 'EN_PREPARACION' && targetEstado === 'PENDIENTE') {
     const isSamePreparer = Boolean(solicitud.preparado_por_id && solicitud.preparado_por_id === actorUserId);
     if (!isSupervisor && !(perms.puedePreparar && isSamePreparer)) {
       return {
         ok: false,
         status: 403,
-        error: 'Solo quien tomó el pedido, un Supervisor o Gerencia puede devolverlo antes de embalar.',
+        error: 'Solo quien tomó el pedido, un Supervisor o Gerencia puede devolverlo a Pendiente.',
       };
-    }
-    if (targetEstado === 'OBSERVADO' && !String(motivoObservacion || '').trim()) {
-      return { ok: false, status: 400, error: 'Indica el motivo de observación para que el cliente corrija.' };
     }
     return { ok: true, isReversion: true };
   }
 
-  // 5. EMBALADO -> DESPACHADO (requiere boleta + códigos obligatorios)
-  if (current === 'EMBALADO' && targetEstado === 'DESPACHADO') {
+  // 3. EN_PREPARACION -> DESPACHADO (requiere boleta + bultos reales >= 1 + códigos; fotos de embalaje opcionales)
+  if (current === 'EN_PREPARACION' && targetEstado === 'DESPACHADO') {
     if (!isSuper && !perms.puedeDespachar) {
       return {
         ok: false,
@@ -341,6 +300,12 @@ export function validateStaffTransition(
         error: 'No tienes permiso para subir boletas de agencia ni cerrar despachos.',
       };
     }
+
+    const bultos = Number(bultosReales ?? solicitud.bultos_reales ?? 0);
+    if (!Number.isInteger(bultos) || bultos < 1 || bultos > 500) {
+      return { ok: false, status: 400, error: 'Ingresa la cantidad real de bultos/cajas (mínimo 1).' };
+    }
+
     if (boletaEvidenceCount < 1) {
       return {
         ok: false,
@@ -373,21 +338,8 @@ export function validateStaffTransition(
     return { ok: true, isReversion: false };
   }
 
-  // 6. EMBALADO -> EN_PREPARACION (reversión antes de despachar)
-  if (current === 'EMBALADO' && targetEstado === 'EN_PREPARACION') {
-    const isSamePacker = Boolean(solicitud.embalado_por_id && solicitud.embalado_por_id === actorUserId);
-    if (!isSupervisor && !(perms.puedeEmbalar && isSamePacker)) {
-      return {
-        ok: false,
-        status: 403,
-        error: 'Solo quien embaló este pedido, un Supervisor o Gerencia puede revertirlo.',
-      };
-    }
-    return { ok: true, isReversion: true };
-  }
-
-  // 7. DESPACHADO -> EMBALADO (exclusivo Superadmin)
-  if (current === 'DESPACHADO' && targetEstado === 'EMBALADO') {
+  // 4. DESPACHADO -> EN_PREPARACION (exclusivo Superadmin)
+  if (current === 'DESPACHADO' && targetEstado === 'EN_PREPARACION') {
     if (!isSuper) {
       return {
         ok: false,

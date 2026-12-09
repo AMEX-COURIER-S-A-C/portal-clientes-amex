@@ -254,10 +254,8 @@ export default function RotuloFiltersBar({
           >
             <option value="TODOS">Todos</option>
             <option value="ABIERTOS">Solo abiertos (sin despachar)</option>
-            <option value="PENDIENTE">Pendiente de revisión</option>
-            <option value="OBSERVADO">Observado (corrección)</option>
+            <option value="PENDIENTE">Pendiente</option>
             <option value="EN_PREPARACION">En Preparación</option>
-            <option value="EMBALADO">Embalado en AMEX</option>
             <option value="DESPACHADO">Despachado (con boleta)</option>
             <option value="ANULADO">Anulados</option>
           </select>

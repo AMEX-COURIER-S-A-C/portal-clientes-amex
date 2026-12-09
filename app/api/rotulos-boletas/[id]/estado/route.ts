@@ -25,8 +25,9 @@ export async function POST(
     }
 
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const soloEmbalaje = body.solo_embalaje === true;
     const targetEstado = String(body.estado || '').trim().toUpperCase() as RotuloEstado;
-    if (!VALID_ROTULO_ESTADOS.has(targetEstado)) {
+    if (!soloEmbalaje && !VALID_ROTULO_ESTADOS.has(targetEstado)) {
       return NextResponse.json({ error: 'Estado destino inválido.' }, { status: 400 });
     }
 
@@ -54,6 +55,94 @@ export async function POST(
       body.notas_embalaje !== undefined
         ? String(body.notas_embalaje || '').trim().slice(0, 300)
         : undefined;
+
+    const actorName =
+      auth.internalProfile?.nombre_completo ||
+      (typeof auth.user.user_metadata?.nombre_completo === 'string'
+        ? auth.user.user_metadata.nombre_completo
+        : auth.email);
+
+    const nowIso = new Date().toISOString();
+
+    // Actualización de bultos y notas de embalaje dentro de EN_PREPARACION sin cambiar estado
+    if (soloEmbalaje) {
+      if (auth.role !== 'superadmin' && auth.role !== 'interno') {
+        return NextResponse.json(
+          { error: 'Solo personal autorizado de AMEX puede registrar bultos y embalaje.' },
+          { status: 403 }
+        );
+      }
+      if (
+        auth.role !== 'superadmin' &&
+        !auth.rotulosPermissions.puedeEmbalar &&
+        !auth.rotulosPermissions.puedeDespachar
+      ) {
+        return NextResponse.json(
+          { error: 'No tienes permiso para registrar embalaje ni bultos.' },
+          { status: 403 }
+        );
+      }
+      if (solicitud.estado !== 'EN_PREPARACION') {
+        return NextResponse.json(
+          { error: 'Solo puedes guardar embalaje cuando el aviso está En Preparación.' },
+          { status: 409 }
+        );
+      }
+      const bultos = Number(bultosReales ?? solicitud.bultos_reales ?? 0);
+      if (!Number.isInteger(bultos) || bultos < 1 || bultos > 500) {
+        return NextResponse.json(
+          { error: 'Ingresa la cantidad real de bultos/cajas (mínimo 1).' },
+          { status: 400 }
+        );
+      }
+
+      const embalajeUpdates: Record<string, unknown> = {
+        bultos_reales: bultos,
+        embalado_por_id: auth.user.id,
+        embalado_por_nombre: actorName,
+        embalado_en: nowIso,
+        actualizado_en: nowIso,
+      };
+      if (notasEmbalaje !== undefined) {
+        embalajeUpdates.notas_embalaje = notasEmbalaje || null;
+      }
+
+      const { data: updatedEmbalaje, error: embErr } = await auth.portalAdmin
+        .from('solicitudes_rotulo_agencia')
+        .update(embalajeUpdates)
+        .eq('id', solicitud.id)
+        .eq('estado', 'EN_PREPARACION')
+        .select('*')
+        .maybeSingle();
+
+      if (embErr || !updatedEmbalaje) {
+        return NextResponse.json(
+          { error: embErr?.message || 'No se pudo guardar el embalaje en este momento.' },
+          { status: embErr ? 500 : 409 }
+        );
+      }
+
+      await logRotuloAuditEvent(auth.portalAdmin, {
+        usuarioEmail: auth.email,
+        nombreCliente: updatedEmbalaje.cliente_nombre,
+        tipoEvento: 'ACTUALIZAR_EMBALAJE_ROTULO',
+        detalles: {
+          solicitud_id: updatedEmbalaje.id,
+          codigo_solicitud: updatedEmbalaje.codigo_solicitud,
+          bultos_reales: bultos,
+          actor_nombre: actorName,
+        },
+      });
+
+      return NextResponse.json({
+        ok: true,
+        item: {
+          ...updatedEmbalaje,
+          evidencias: evidences,
+        },
+        mensaje: `Embalaje y bultos guardados en ${updatedEmbalaje.codigo_solicitud}.`,
+      });
+    }
 
     const numeroOrden =
       body.numero_orden !== undefined ? cleanUpper(body.numero_orden, 60) : undefined;
@@ -85,23 +174,22 @@ export async function POST(
       return NextResponse.json({ error: transition.error }, { status: transition.status });
     }
 
-    const actorName =
-      auth.internalProfile?.nombre_completo ||
-      (typeof auth.user.user_metadata?.nombre_completo === 'string'
-        ? auth.user.user_metadata.nombre_completo
-        : auth.email);
-
-    const nowIso = new Date().toISOString();
     const updates: Record<string, unknown> = {
       estado: targetEstado,
       actualizado_en: nowIso,
     };
 
-    if (targetEstado === 'OBSERVADO') {
-      updates.observado_por_id = auth.user.id;
-      updates.observado_por_nombre = actorName;
-      updates.observado_en = nowIso;
-      updates.motivo_observacion = motivoObservacion;
+    if (targetEstado === 'PENDIENTE') {
+      updates.motivo_observacion = motivoObservacion || null;
+      if (motivoObservacion) {
+        updates.observado_por_id = auth.user.id;
+        updates.observado_por_nombre = actorName;
+        updates.observado_en = nowIso;
+      } else {
+        updates.observado_por_id = null;
+        updates.observado_por_nombre = null;
+        updates.observado_en = null;
+      }
     } else if (targetEstado === 'EN_PREPARACION') {
       updates.motivo_observacion = null;
       if (!transition.isReversion) {
@@ -109,17 +197,17 @@ export async function POST(
         updates.preparado_por_nombre = actorName;
         updates.preparado_en = nowIso;
       }
-    } else if (targetEstado === 'EMBALADO') {
-      if (!transition.isReversion) {
+    } else if (targetEstado === 'DESPACHADO') {
+      const resolvedBultos = bultosReales ?? solicitud.bultos_reales;
+      updates.bultos_reales = resolvedBultos;
+      if (notasEmbalaje !== undefined) {
+        updates.notas_embalaje = notasEmbalaje || null;
+      }
+      if (!solicitud.embalado_en) {
         updates.embalado_por_id = auth.user.id;
         updates.embalado_por_nombre = actorName;
         updates.embalado_en = nowIso;
-        updates.bultos_reales = bultosReales ?? solicitud.bultos_reales;
-        if (notasEmbalaje !== undefined) {
-          updates.notas_embalaje = notasEmbalaje || null;
-        }
       }
-    } else if (targetEstado === 'DESPACHADO') {
       updates.despachado_por_id = auth.user.id;
       updates.despachado_por_nombre = actorName;
       updates.despachado_en = nowIso;

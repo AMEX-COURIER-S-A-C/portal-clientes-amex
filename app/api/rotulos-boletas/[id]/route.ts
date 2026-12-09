@@ -98,7 +98,7 @@ export async function PATCH(
 
     if (auth.role === 'interno') {
       return NextResponse.json(
-        { error: 'Los colaboradores internos deben usar las acciones de estado o solicitar corrección (Observado) al cliente.' },
+        { error: 'Los colaboradores internos deben usar las acciones de estado o devolver el aviso a Pendiente para que el cliente corrija.' },
         { status: 403 }
       );
     }
@@ -107,7 +107,7 @@ export async function PATCH(
       return NextResponse.json(
         {
           error:
-            'Este aviso ya fue pasado a preparación o embalado por AMEX y pasó a modo solo lectura.',
+            'Este aviso ya fue pasado a En Preparación por AMEX y pasó a modo solo lectura.',
         },
         { status: 409 }
       );
@@ -123,15 +123,14 @@ export async function PATCH(
     }
 
     const nowIso = new Date().toISOString();
-    const wasObserved = solicitud.estado === 'OBSERVADO';
+    const hadCorrectionNote = Boolean(solicitud.motivo_observacion);
 
     const updatePayload: Record<string, unknown> = {
       ...validated.data,
       actualizado_en: nowIso,
     };
 
-    if (wasObserved) {
-      updatePayload.estado = 'PENDIENTE';
+    if (hadCorrectionNote) {
       updatePayload.motivo_observacion = null;
     }
 
@@ -141,7 +140,7 @@ export async function PATCH(
       .eq('id', solicitud.id);
 
     if (!isSuper) {
-      updQuery = updQuery.in('estado', ['PENDIENTE', 'OBSERVADO']);
+      updQuery = updQuery.eq('estado', 'PENDIENTE');
     }
 
     const { data: updated, error: updErr } = await updQuery.select('*').maybeSingle();
@@ -166,7 +165,7 @@ export async function PATCH(
     await logRotuloAuditEvent(auth.portalAdmin, {
       usuarioEmail: auth.email,
       nombreCliente: updated.cliente_nombre,
-      tipoEvento: wasObserved ? 'CORREGIR_AVISO_OBSERVADO' : 'EDITAR_AVISO_AGENCIA',
+      tipoEvento: hadCorrectionNote ? 'CORREGIR_AVISO_AGENCIA' : 'EDITAR_AVISO_AGENCIA',
       detalles: {
         solicitud_id: updated.id,
         codigo_solicitud: updated.codigo_solicitud,
@@ -181,8 +180,8 @@ export async function PATCH(
         ...updated,
         evidencias: evidencesMap.get(updated.id) || [],
       },
-      mensaje: wasObserved
-        ? `Aviso ${updated.codigo_solicitud} corregido y enviado nuevamente a Pendiente.`
+      mensaje: hadCorrectionNote
+        ? `Aviso ${updated.codigo_solicitud} corregido y actualizado en Pendiente.`
         : `Aviso ${updated.codigo_solicitud} actualizado.`,
     });
   } catch (err: unknown) {
@@ -214,14 +213,14 @@ export async function DELETE(
       return NextResponse.json(
         {
           error:
-            'No puedes anular este aviso porque AMEX ya lo pasó a preparación o embalaje.',
+            'No puedes anular este aviso porque AMEX ya lo pasó a En Preparación.',
         },
         { status: 409 }
       );
     }
 
     const nowIso = new Date().toISOString();
-    let cancelQuery = auth.portalAdmin
+    const cancelQuery = auth.portalAdmin
       .from('solicitudes_rotulo_agencia')
       .update({
         estado: 'ANULADO',
@@ -229,13 +228,8 @@ export async function DELETE(
         anulado_por_email: auth.email,
         actualizado_en: nowIso,
       })
-      .eq('id', solicitud.id);
-
-    if (!isSuper) {
-      cancelQuery = cancelQuery.in('estado', ['PENDIENTE', 'OBSERVADO']);
-    } else {
-      cancelQuery = cancelQuery.in('estado', ['PENDIENTE', 'OBSERVADO']);
-    }
+      .eq('id', solicitud.id)
+      .eq('estado', 'PENDIENTE');
 
     const { data: updated, error: updErr } = await cancelQuery.select('*').maybeSingle();
 

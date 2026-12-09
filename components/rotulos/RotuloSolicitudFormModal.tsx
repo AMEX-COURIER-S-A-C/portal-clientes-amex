@@ -229,11 +229,11 @@ export default function RotuloSolicitudFormModal({
 
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-          {mode === 'edit' && initialItem?.estado === 'OBSERVADO' && initialItem.motivo_observacion && (
+          {mode === 'edit' && initialItem?.estado === 'PENDIENTE' && initialItem.motivo_observacion && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <strong className="block">Observación de AMEX Courier (corrige y guarda para reenviar):</strong>
+                <strong className="block">Nota de AMEX Courier (corrige y guarda los cambios):</strong>
                 <span>{initialItem.motivo_observacion}</span>
               </div>
             </div>
@@ -433,8 +433,8 @@ export default function RotuloSolicitudFormModal({
               {saving
                 ? 'Guardando...'
                 : mode === 'edit'
-                  ? initialItem?.estado === 'OBSERVADO'
-                    ? 'Corregir y reenviar aviso'
+                  ? initialItem?.estado === 'PENDIENTE' && initialItem.motivo_observacion
+                    ? 'Corregir y guardar'
                     : 'Guardar cambios'
                   : 'Crear aviso pendiente'}
             </button>

@@ -164,10 +164,9 @@ test('fetchRotulosStats reemplaza los 6 HEAD por 1 sola llamada RPC get_rotulos_
       return {
         data: {
           pendientes: 2,
-          observados: 1,
           enPreparacion: 40,
-          embalados: 3,
-          despachadosHoy: 5,
+          despachados: 5,
+          anulados: 1,
           rezagados24h: 38,
         },
         error: null,
@@ -175,7 +174,7 @@ test('fetchRotulosStats reemplaza los 6 HEAD por 1 sola llamada RPC get_rotulos_
     },
     from() {
       fromCalls++;
-      throw new Error('No debe disparar 6 queries HEAD cuando el RPC responde');
+      throw new Error('No debe disparar múltiples queries HEAD cuando el RPC responde');
     },
   };
 
@@ -189,10 +188,9 @@ test('fetchRotulosStats reemplaza los 6 HEAD por 1 sola llamada RPC get_rotulos_
   assert.equal(fromCalls, 0);
   assert.deepEqual(stats, {
     pendientes: 2,
-    observados: 1,
     enPreparacion: 40,
-    embalados: 3,
-    despachadosHoy: 5,
+    despachados: 5,
+    anulados: 1,
     rezagados24h: 38,
   });
 });
