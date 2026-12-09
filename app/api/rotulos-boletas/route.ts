@@ -22,11 +22,11 @@ import type {
   AgenciaCarrier,
   RotuloEstado,
   RotuloFechaTipo,
-  RotulosStats,
   RotuloSortMode,
   RotuloVistaMode,
   SolicitudRotuloAgencia,
 } from '@/lib/rotulos/types';
+import { fetchRotulosStats } from '@/lib/rotulos/stats';
 
 export const dynamic = 'force-dynamic';
 
@@ -157,31 +157,9 @@ export async function GET(req: Request) {
     const to = from + limit - 1;
     query = query.range(from, to);
 
-    // Contadores rápidos (respetando el cliente si es vista de cliente)
-    const buildCountQuery = () => {
-      const q = portalAdmin
-        .from('solicitudes_rotulo_agencia')
-        .select('id', { count: 'exact', head: true });
-      return scopedClienteId ? q.eq('cliente_id', scopedClienteId) : q;
-    };
-
-    const [
-      mainRes,
-      pendRes,
-      obsRes,
-      prepRes,
-      embRes,
-      despHoyRes,
-      rezRes,
-      clientesRes,
-    ] = await Promise.all([
+    const [mainRes, stats, clientesRes] = await Promise.all([
       query,
-      buildCountQuery().eq('estado', 'PENDIENTE'),
-      buildCountQuery().eq('estado', 'OBSERVADO'),
-      buildCountQuery().eq('estado', 'EN_PREPARACION'),
-      buildCountQuery().eq('estado', 'EMBALADO'),
-      buildCountQuery().eq('estado', 'DESPACHADO').gte('despachado_en', todayStartIso),
-      buildCountQuery().in('estado', OPEN_ROTULO_ESTADOS).lte('creado_en', cutoff24hIso),
+      fetchRotulosStats(portalAdmin, { scopedClienteId, todayStartIso, cutoff24hIso }),
       includeClientes
         ? portalAdmin
             .from('clientes_portal')
@@ -212,15 +190,6 @@ export async function GET(req: Request) {
       ...it,
       evidencias: evidencesMap.get(it.id) || [],
     }));
-
-    const stats: RotulosStats = {
-      pendientes: pendRes.count ?? 0,
-      observados: obsRes.count ?? 0,
-      enPreparacion: prepRes.count ?? 0,
-      embalados: embRes.count ?? 0,
-      despachadosHoy: despHoyRes.count ?? 0,
-      rezagados24h: rezRes.count ?? 0,
-    };
 
     return NextResponse.json({
       ok: true,

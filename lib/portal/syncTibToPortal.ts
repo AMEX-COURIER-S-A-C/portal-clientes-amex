@@ -100,12 +100,9 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
     }
   }
 
-  // 1. Detectar dinámicamente si la columna híbrida `usuario_id` ya fue creada en paquetes_portal
-  const { error: colCheckErr } = await portalAdmin
-    .from('paquetes_portal')
-    .select('usuario_id')
-    .limit(1);
-  const hasUsuarioIdColumn = !colCheckErr;
+  // La columna híbrida `usuario_id` existe en paquetes_portal (esquema de producción verificado);
+  // omitimos la consulta previa de detección de esquema en cada corrida.
+  const hasUsuarioIdColumn = true;
 
   // 2. Consultar todos los perfiles activos en clientes_portal (paginado con orden determinista)
   const clientesList: any[] = [];
@@ -288,16 +285,32 @@ export async function syncTibPackagesToPortal(options?: { specificEmail?: string
         const wrList = Array.from(mergedMap.keys());
         const existingMap = new Map<string, any>();
 
+        const useRpcLookup = typeof (portalAdmin as any).rpc === 'function';
         for (let i = 0; i < wrList.length; i += CHUNK) {
           const slice = wrList.slice(i, i + CHUNK);
-          const { data: existingRows } = await portalAdmin
-            .from('paquetes_portal')
-            .select(
-              'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
-            )
-            .in('numero_recibo_bodega', slice);
+          let existingRows: any[] | null = null;
 
-          for (const row of existingRows || []) {
+          if (useRpcLookup) {
+            const { data: rpcRows, error: rpcLookupErr } = await portalAdmin.rpc(
+              'get_paquetes_portal_by_wrs',
+              { p_wrs: slice }
+            );
+            if (!rpcLookupErr && Array.isArray(rpcRows)) {
+              existingRows = rpcRows;
+            }
+          }
+
+          if (!existingRows) {
+            const { data: fallbackRows } = await portalAdmin
+              .from('paquetes_portal')
+              .select(
+                'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
+              )
+              .in('numero_recibo_bodega', slice);
+            existingRows = fallbackRows || [];
+          }
+
+          for (const row of existingRows) {
             existingMap.set(row.numero_recibo_bodega, row);
           }
         }

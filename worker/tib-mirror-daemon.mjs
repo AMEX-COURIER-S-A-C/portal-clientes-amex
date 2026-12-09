@@ -126,10 +126,27 @@ function clientPhotoUrl(wr, index, rawUrl) {
 // - Ciclo Completo: Consulta RECIBIDO + ENVIADO + ENTREGADO cada 15 ciclos (~15 min)
 const FAST_INTERVAL_MINUTES = parseInt(process.env.SYNC_INTERVAL_MINUTES || '1', 10);
 const FAST_INTERVAL_MS = FAST_INTERVAL_MINUTES * 60 * 1000;
+const NIGHT_INTERVAL_MINUTES = Math.max(
+  FAST_INTERVAL_MINUTES,
+  parseInt(process.env.SYNC_NIGHT_INTERVAL_MINUTES || '30', 10)
+);
 const FULL_SWEEP_EVERY_N_CYCLES = parseInt(process.env.FULL_SWEEP_EVERY_N_CYCLES || '15', 10);
 let cycleCounter = 0;
 let isSyncRunning = false;
 const POLL_INTERVAL_MS = FAST_INTERVAL_MS;
+
+export function getLimaHour(nowMs = Date.now()) {
+  // Perú (America/Lima) opera todo el año en UTC-5 sin cambio de horario de verano.
+  return new Date(nowMs - 5 * 3600 * 1000).getUTCHours();
+}
+
+export function getAdaptiveMirrorIntervalMs(nowMs = Date.now()) {
+  const limaHour = getLimaHour(nowMs);
+  if (limaHour >= 0 && limaHour < 6) {
+    return NIGHT_INTERVAL_MINUTES * 60 * 1000;
+  }
+  return FAST_INTERVAL_MS;
+}
 
 const sb = PORTAL_SERVICE_KEY
   ? createClient(PORTAL_URL, PORTAL_SERVICE_KEY, {
@@ -146,9 +163,12 @@ const STATUS_PRIORITY = {
   ENTREGADO: 3,
 };
 
-// Memoria persistente en RAM del demonio para evitar re-escrituras innecesarias
-// Clave: canonicalWr -> Valor: statusTib ('RECIBIDO', 'ENVIADO', 'ENTREGADO')
+// Memoria persistente en RAM del demonio para evitar re-escrituras y re-lecturas históricas innecesarias
+// Clave: canonicalWr -> Valor: { statusTib, fingerprint }
 const daemonWrStatusCache = new Map();
+// Snapshot en RAM de registros existentes en paquetes_portal (evita consultar ~15,000 WRs cada ciclo)
+const existingDbCacheByWr = new Map();
+let lastPortalDeltaRefreshIso = null;
 let isInitialRun = true;
 
 // -------------------------------------------------------------
@@ -385,27 +405,79 @@ export function doesRecordMatchExistingDb(existingDb, record) {
   );
 }
 
+export function selectDeltaWrKeysForLookup(processedWrsMap, statusCache, dbSnapshotCache) {
+  if (!processedWrsMap || processedWrsMap.size === 0) return [];
+  const wrKeysToFetch = [];
+
+  for (const [canonicalWr, entry] of processedWrsMap.entries()) {
+    if (!dbSnapshotCache || !dbSnapshotCache.has(canonicalWr)) {
+      wrKeysToFetch.push(canonicalWr);
+      continue;
+    }
+
+    const cached = statusCache ? statusCache.get(canonicalWr) : null;
+    const cachedStatus = typeof cached === 'object' && cached ? cached.statusTib : cached;
+    const cachedFingerprint = typeof cached === 'object' && cached ? cached.fingerprint : null;
+    const currentFingerprint = buildRecordFingerprint(entry.record, entry.rawItem?.fecModify);
+
+    if (
+      !cachedStatus ||
+      cachedStatus !== entry.statusTib ||
+      (cachedFingerprint && cachedFingerprint !== currentFingerprint)
+    ) {
+      wrKeysToFetch.push(canonicalWr);
+    }
+  }
+
+  return wrKeysToFetch;
+}
+
 export async function hydrateAndPreserveExistingPortalRecords({
   sbClient,
   processedWrsMap,
   hasUsuarioIdColumn = false,
   clientIdMap = null,
   lookupChunkSize = 500,
+  existingCacheByWr = null,
+  wrKeysOverride = null,
 }) {
-  const existingDbByWr = new Map();
+  const existingDbByWr = existingCacheByWr instanceof Map ? existingCacheByWr : new Map();
   if (!processedWrsMap || processedWrsMap.size === 0) {
     return existingDbByWr;
   }
 
-  const wrKeys = Array.from(processedWrsMap.keys());
+  const wrKeys = Array.isArray(wrKeysOverride)
+    ? wrKeysOverride
+    : Array.from(processedWrsMap.keys());
+  const useRpcLookup = typeof sbClient?.rpc === 'function';
+
   for (let i = 0; i < wrKeys.length; i += lookupChunkSize) {
     const slice = wrKeys.slice(i, i + lookupChunkSize);
-    const { data: existingRows, error: existingErr } = await sbClient
-      .from('paquetes_portal')
-      .select(
-        'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
-      )
-      .in('numero_recibo_bodega', slice);
+    let existingRows = null;
+    let existingErr = null;
+
+    if (useRpcLookup) {
+      const rpcRes = await sbClient.rpc('get_paquetes_portal_by_wrs', { p_wrs: slice });
+      if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
+        existingRows = rpcRes.data;
+      } else if (
+        rpcRes?.error &&
+        !/PGRST202|42883|function .*get_paquetes_portal_by_wrs/i.test(rpcRes.error.message || rpcRes.error.code || '')
+      ) {
+        existingErr = rpcRes.error;
+      }
+    }
+
+    if (!existingRows && !existingErr) {
+      const queryRes = await sbClient
+        .from('paquetes_portal')
+        .select(
+          'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
+        )
+        .in('numero_recibo_bodega', slice);
+      existingRows = queryRes.data;
+      existingErr = queryRes.error;
+    }
 
     if (existingErr) {
       throw new Error(
@@ -1636,12 +1708,9 @@ async function runMirrorSyncCycle() {
       throw new Error('Falta PORTAL_SUPABASE_SERVICE_ROLE_KEY para conectar con Supabase.');
     }
 
-    // 0. Detectar dinámicamente si existe la columna híbrida usuario_id en paquetes_portal
-    const { error: colCheckErr } = await sb
-      .from('paquetes_portal')
-      .select('usuario_id')
-      .limit(1);
-    const hasUsuarioIdColumn = !colCheckErr;
+    // La columna híbrida `usuario_id` ya existe en producción en paquetes_portal;
+    // omitimos la consulta previa de verificación de esquema en cada ciclo.
+    const hasUsuarioIdColumn = true;
 
     // 1. Obtener directorio de clientes registrados en tiempo real (exactos + siglas de grupo)
     const { data: clientes, error: cErr } = await sb
@@ -1917,16 +1986,47 @@ async function runMirrorSyncCycle() {
       );
     }
 
-    // 3.B. En TODOS los ciclos (v1, v2 o Dual), cruzar con paquetes_portal
-    // para preservar fotos históricas, tickets, timestamps originales y estados superiores, fallando en cerrado ante error de lectura.
-    let existingDbByWr = new Map();
+    // 3.B. Cruzar con paquetes_portal únicamente para deltas / claves aún no cacheadas en RAM
+    // (evita enviar ~15,000 WRs en query strings cada ciclo) y refrescar ediciones recientes de web UI.
+    if (isFullSweep && lastPortalDeltaRefreshIso) {
+      const { data: recentPortalRows, error: recentErr } = await sb
+        .from('paquetes_portal')
+        .select(
+          'numero_recibo_bodega, nombre_consignatario, tracking, peso_kg, tipo_empaque, tib_imagen_url, tib_ticket_pdf_url, estado_tib, usuario_email, creado_en, ubicacion_almacen'
+        )
+        .gte('actualizado_en', lastPortalDeltaRefreshIso)
+        .order('actualizado_en', { ascending: false })
+        .limit(500);
+      if (!recentErr && Array.isArray(recentPortalRows)) {
+        for (const row of recentPortalRows) {
+          existingDbCacheByWr.set(row.numero_recibo_bodega, row);
+        }
+      }
+    }
+
+    let existingDbByWr = existingDbCacheByWr;
     if (processedWrsMap.size > 0) {
+      const wrKeysToFetch = selectDeltaWrKeysForLookup(
+        processedWrsMap,
+        daemonWrStatusCache,
+        existingDbCacheByWr
+      );
+      if (wrKeysToFetch.length > 0) {
+        console.log(
+          `[TIB-MIRROR ⚡] Consultando Supabase RPC solo para ${wrKeysToFetch.length} WR(s) nuevos o modificados (${processedWrsMap.size} en memoria).`
+        );
+      }
       existingDbByWr = await hydrateAndPreserveExistingPortalRecords({
         sbClient: sb,
         processedWrsMap,
         hasUsuarioIdColumn,
         clientIdMap,
+        existingCacheByWr: existingDbCacheByWr,
+        wrKeysOverride: wrKeysToFetch,
       });
+      if (isFullSweep) {
+        lastPortalDeltaRefreshIso = new Date().toISOString();
+      }
     }
 
     // 4. Detección Inteligente de Cambios (Delta) y Transiciones de Estado:
@@ -2006,6 +2106,11 @@ async function runMirrorSyncCycle() {
           console.error(`[TIB-MIRROR ❌] Error en lote ${i}:`, upsertErr.message);
         } else {
           upsertedCount += chunk.length;
+          for (const rec of chunk) {
+            if (rec?.numero_recibo_bodega) {
+              existingDbCacheByWr.set(rec.numero_recibo_bodega, rec);
+            }
+          }
         }
       }
 
@@ -2125,10 +2230,12 @@ async function runMirrorSyncCycle() {
     console.log(`[TIB-MIRROR ✅] Ciclo completado en ${elapsed}s.`);
     console.log(`  - Paquetes actualizados en Supabase: ${upsertedCount}`);
     console.log(`  - Alertas enviadas por email: ${sentEmailsCount}`);
-    console.log(`[TIB-MIRROR ⏳] Próximo ciclo express en ${FAST_INTERVAL_MINUTES} minuto(s).`);
+    const nextMinutes = Math.round(getAdaptiveMirrorIntervalMs() / 60000);
+  console.log(`[TIB-MIRROR ⏳] Próximo ciclo en ${nextMinutes} minuto(s).`);
   } catch (err) {
+    const retryMinutes = Math.round(getAdaptiveMirrorIntervalMs() / 60000);
     console.error(`[TIB-MIRROR ❌ Error]:`, err.message);
-    console.log(`[TIB-MIRROR ⏳] Reintentando en ${FAST_INTERVAL_MINUTES} minuto(s)...`);
+    console.log(`[TIB-MIRROR ⏳] Reintentando en ${retryMinutes} minuto(s)...`);
   } finally {
     isSyncRunning = false;
   }
@@ -2158,21 +2265,30 @@ if (isMainModule()) {
   console.log(`🚀 INICIANDO DEMONIO ESPEJO AMEX ⇄ TIB COURIER`);
   console.log(`Origen TIB: ${originLabel}`);
   console.log(`Preservación histórica: ACTIVA (borrado automático ${!HAS_TIB_V2 && ALLOW_LEGACY_PRUNE ? 'HABILITADO en v1' : 'DESACTIVADO'})`);
-  console.log(`Frecuencia: Express cada ${FAST_INTERVAL_MINUTES} min (RECIBIDO), Completo cada ${FULL_SWEEP_EVERY_N_CYCLES * FAST_INTERVAL_MINUTES} min`);
+  console.log(`Frecuencia: Día ${FAST_INTERVAL_MINUTES} min · Madrugada (00:00–05:59 PE) ${NIGHT_INTERVAL_MINUTES} min | Completo cada ${FULL_SWEEP_EVERY_N_CYCLES} ciclos`);
   console.log(`Base de datos destino: ${PORTAL_URL}`);
   console.log(`Servicio de correo: ${RESEND_FROM} (${DISABLE_EMAIL_NOTIFICATIONS ? 'PAUSADO por DISABLE_EMAIL_NOTIFICATIONS=true' : 'ACTIVO'})`);
   console.log(`======================================================`);
 
-  // Primer ciclo inmediato
-  runMirrorSyncCycle();
+  let nextCycleTimerId = null;
+  let shuttingDown = false;
 
-  // Intervalo recurrente
-  const intervalId = setInterval(runMirrorSyncCycle, POLL_INTERVAL_MS);
+  async function runScheduledCycleLoop() {
+    if (shuttingDown) return;
+    await runMirrorSyncCycle();
+    if (shuttingDown) return;
+    const nextDelayMs = getAdaptiveMirrorIntervalMs();
+    nextCycleTimerId = setTimeout(runScheduledCycleLoop, nextDelayMs);
+  }
+
+  // Primer ciclo inmediato + programación adaptativa día/noche
+  void runScheduledCycleLoop();
 
   // Captura de señales para apagado limpio
   function handleShutdown(signal) {
     console.log(`\n[TIB-MIRROR] Recibida señal ${signal}. Deteniendo demonio limpiamente...`);
-    clearInterval(intervalId);
+    shuttingDown = true;
+    if (nextCycleTimerId) clearTimeout(nextCycleTimerId);
     process.exit(0);
   }
 
