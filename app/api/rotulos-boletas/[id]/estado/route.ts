@@ -46,7 +46,6 @@ export async function POST(
     const embalajeCount = evidences.filter((e) => e.tipo === 'EMBALAJE').length;
     const boletaCount = evidences.filter((e) => e.tipo === 'BOLETA').length;
 
-    const motivoObservacion = String(body.motivo_observacion || '').trim().slice(0, 300);
     const bultosReales =
       body.bultos_reales !== undefined && body.bultos_reales !== null
         ? Number(body.bultos_reales)
@@ -161,7 +160,6 @@ export async function POST(
       actorRole: auth.role,
       actorUserId: auth.user.id,
       perms: auth.rotulosPermissions,
-      motivoObservacion,
       bultosReales,
       numeroOrden,
       codigoOrden,
@@ -179,24 +177,10 @@ export async function POST(
       actualizado_en: nowIso,
     };
 
-    if (targetEstado === 'PENDIENTE') {
-      updates.motivo_observacion = motivoObservacion || null;
-      if (motivoObservacion) {
-        updates.observado_por_id = auth.user.id;
-        updates.observado_por_nombre = actorName;
-        updates.observado_en = nowIso;
-      } else {
-        updates.observado_por_id = null;
-        updates.observado_por_nombre = null;
-        updates.observado_en = null;
-      }
-    } else if (targetEstado === 'EN_PREPARACION') {
-      updates.motivo_observacion = null;
-      if (!transition.isReversion) {
-        updates.preparado_por_id = auth.user.id;
-        updates.preparado_por_nombre = actorName;
-        updates.preparado_en = nowIso;
-      }
+    if (targetEstado === 'EN_PREPARACION' && !transition.isReversion) {
+      updates.preparado_por_id = auth.user.id;
+      updates.preparado_por_nombre = actorName;
+      updates.preparado_en = nowIso;
     } else if (targetEstado === 'DESPACHADO') {
       const resolvedBultos = bultosReales ?? solicitud.bultos_reales;
       updates.bultos_reales = resolvedBultos;

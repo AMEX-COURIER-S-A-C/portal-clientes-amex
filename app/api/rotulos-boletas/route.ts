@@ -143,7 +143,7 @@ export async function GET(req: Request) {
           `codigo_orden.ilike.%${searchClean}%`,
           `codigo_recojo.ilike.%${searchClean}%`,
           `shalom_agencia_nombre.ilike.%${searchClean}%`,
-          `referencia_cliente.ilike.%${searchClean}%`,
+          `observaciones_cliente.ilike.%${searchClean}%`,
           `cliente_nombre.ilike.%${searchClean}%`,
         ].join(',')
       );

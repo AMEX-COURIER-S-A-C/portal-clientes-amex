@@ -56,12 +56,7 @@ export interface SolicitudRotuloAgencia {
   destinatario_celular: string;
   siglas: string | null;
   cajas_estimadas: number;
-  referencia_cliente: string | null;
   observaciones_cliente: string | null;
-  observado_por_id: string | null;
-  observado_por_nombre: string | null;
-  observado_en: string | null;
-  motivo_observacion: string | null;
   preparado_por_id: string | null;
   preparado_por_nombre: string | null;
   preparado_en: string | null;

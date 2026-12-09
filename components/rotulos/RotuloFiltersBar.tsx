@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import {
   canShiftLimaDateRangeForward,
   formatLimaDateForInput,
@@ -39,8 +39,6 @@ interface RotuloFiltersBarProps {
   setAgencia: (a: string) => void;
   modalidad: string;
   setModalidad: (m: string) => void;
-  rezagadosOnly: boolean;
-  setRezagadosOnly: (v: boolean) => void;
   sortBy: RotuloSortMode;
   setSortBy: (s: RotuloSortMode) => void;
   fechaTipo: RotuloFechaTipo;
@@ -56,7 +54,6 @@ interface RotuloFiltersBarProps {
   clientes: ClienteOption[];
   selectedClienteId: string;
   setSelectedClienteId: (id: string) => void;
-  rezagadosCount: number;
   onResetPage: () => void;
 }
 
@@ -71,8 +68,6 @@ export default function RotuloFiltersBar({
   setAgencia,
   modalidad,
   setModalidad,
-  rezagadosOnly,
-  setRezagadosOnly,
   sortBy,
   setSortBy,
   fechaTipo,
@@ -88,7 +83,6 @@ export default function RotuloFiltersBar({
   clientes,
   selectedClienteId,
   setSelectedClienteId,
-  rezagadosCount,
   onResetPage,
 }: RotuloFiltersBarProps) {
   const todayLima = formatLimaDateForInput(new Date());
@@ -121,7 +115,7 @@ export default function RotuloFiltersBar({
 
   return (
     <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-      {/* Fila 1: Selector Bandeja Activos+Hoy vs Historial + Búsqueda + Rezagados */}
+      {/* Fila 1: Selector Bandeja Activos+Hoy vs Historial + Búsqueda */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200/90">
           <button
@@ -158,34 +152,6 @@ export default function RotuloFiltersBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px] justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              setRezagadosOnly(!rezagadosOnly);
-              onResetPage();
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              rezagadosOnly
-                ? 'bg-amber-600 text-white border-amber-600'
-                : rezagadosCount > 0
-                  ? 'bg-amber-50/80 text-amber-900 border-amber-200 hover:bg-amber-100/80'
-                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-            }`}
-            title="Filtrar avisos abiertos de días anteriores (+24 horas sin despachar)"
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Rezagados (+24h)</span>
-            {rezagadosCount > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold leading-none ${
-                  rezagadosOnly ? 'bg-white/25 text-white' : 'bg-amber-200/80 text-amber-950'
-                }`}
-              >
-                {rezagadosCount}
-              </span>
-            )}
-          </button>
-
           <div className="relative flex-1 max-w-md min-w-[220px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -253,11 +219,10 @@ export default function RotuloFiltersBar({
             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-slate-400 focus:outline-none text-xs text-slate-900"
           >
             <option value="TODOS">Todos</option>
-            <option value="ABIERTOS">Solo abiertos (sin despachar)</option>
             <option value="PENDIENTE">Pendiente</option>
             <option value="EN_PREPARACION">En Preparación</option>
-            <option value="DESPACHADO">Despachado (con boleta)</option>
-            <option value="ANULADO">Anulados</option>
+            <option value="DESPACHADO">Despachado</option>
+            <option value="ANULADO">Anulado</option>
           </select>
         </div>
 

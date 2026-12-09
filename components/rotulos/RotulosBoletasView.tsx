@@ -32,7 +32,6 @@ import RotuloSolicitudCard from './RotuloSolicitudCard';
 import RotuloSolicitudFormModal, { type ClienteOption } from './RotuloSolicitudFormModal';
 import {
   RotuloDispatchModal,
-  RotuloObserveModal,
   RotuloPackModal,
 } from './RotuloWorkflowModals';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
@@ -98,7 +97,6 @@ export default function RotulosBoletasView() {
   const [estado, setEstado] = useState<string>(defaultEstado);
   const [agencia, setAgencia] = useState('TODAS');
   const [modalidad, setModalidad] = useState('TODAS');
-  const [rezagadosOnly, setRezagadosOnly] = useState(false);
   const [sortBy, setSortBy] = useState<RotuloSortMode>('recientes');
   const [fechaTipo, setFechaTipo] = useState<RotuloFechaTipo>('creado_en');
   const [datePreset, setDatePreset] = useState('thisMonth');
@@ -128,7 +126,6 @@ export default function RotulosBoletasView() {
     mode: 'create' | 'edit' | 'duplicate';
     item: SolicitudRotuloAgencia | null;
   }>({ open: false, mode: 'create', item: null });
-  const [observeTarget, setObserveTarget] = useState<SolicitudRotuloAgencia | null>(null);
   const [packTarget, setPackTarget] = useState<SolicitudRotuloAgencia | null>(null);
   const [dispatchTarget, setDispatchTarget] = useState<SolicitudRotuloAgencia | null>(null);
   const [previewEvidence, setPreviewEvidence] = useState<SolicitudRotuloEvidencia | null>(null);
@@ -161,7 +158,6 @@ export default function RotulosBoletasView() {
       });
 
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      if (rezagadosOnly) params.set('rezagados', '1');
       if (selectedClienteId) params.set('clienteId', selectedClienteId);
       if (vista === 'historial') {
         if (datePreset && datePreset !== 'custom') params.set('datePreset', datePreset);
@@ -196,7 +192,6 @@ export default function RotulosBoletasView() {
     page,
     limit,
     searchQuery,
-    rezagadosOnly,
     selectedClienteId,
     datePreset,
     fechaDesde,
@@ -303,6 +298,11 @@ export default function RotulosBoletasView() {
           width: 34,
         },
         {
+          header: { value: 'Pedido / Indicaciones', fontWeight: 'bold' as const },
+          cell: (r: SolicitudRotuloAgencia) => ({ value: r.observaciones_cliente || '' }),
+          width: 34,
+        },
+        {
           header: { value: 'Destinatario', fontWeight: 'bold' as const },
           cell: (r: SolicitudRotuloAgencia) => ({ value: r.destinatario_nombre }),
           width: 32,
@@ -369,26 +369,6 @@ export default function RotulosBoletasView() {
   const showNoPermBanner = isInternalStaff && !hasAnyStaffPermission;
   const isOperacionView = activeTab === 'operacion' && isStaffOrAdmin;
   const totalPages = Math.max(1, Math.ceil(total / limit));
-
-  // Por defecto colapsado, salvo avisos en PENDIENTE con nota de corrección en vista cliente
-  useEffect(() => {
-    if (isOperacionView) return;
-    const returnedIds = items
-      .filter((it) => it.estado === 'PENDIENTE' && Boolean(it.motivo_observacion))
-      .map((it) => it.id);
-    if (returnedIds.length === 0) return;
-    setExpandedIds((prev) => {
-      let changed = false;
-      const next = new Set(prev);
-      for (const id of returnedIds) {
-        if (!next.has(id)) {
-          next.add(id);
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [items, isOperacionView]);
 
   const toggleExpand = useCallback((id: string) => {
     setExpandedIds((prev) => {
@@ -512,8 +492,8 @@ export default function RotulosBoletasView() {
         </div>
       )}
 
-      {/* 3 tarjetas KPI operativas (Anulados disponible en filtro Estado) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      {/* 4 tarjetas KPI para los 4 estados del módulo */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {(
           [
             {
@@ -537,6 +517,13 @@ export default function RotulosBoletasView() {
               dot: 'bg-emerald-500',
               activeBorder: 'border-emerald-500 ring-1 ring-emerald-500/20',
             },
+            {
+              key: 'ANULADO',
+              label: 'Anulados',
+              count: stats.anulados,
+              dot: 'bg-red-500',
+              activeBorder: 'border-red-500 ring-1 ring-red-500/20',
+            },
           ] as const
         ).map((kpi) => {
           const active = estado === kpi.key;
@@ -546,7 +533,6 @@ export default function RotulosBoletasView() {
               type="button"
               onClick={() => {
                 setEstado(active ? 'TODOS' : kpi.key);
-                setRezagadosOnly(false);
                 setPage(1);
               }}
               className={`bg-white px-3.5 py-3 rounded-xl border text-left transition-all cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
@@ -577,8 +563,6 @@ export default function RotulosBoletasView() {
         setAgencia={setAgencia}
         modalidad={modalidad}
         setModalidad={setModalidad}
-        rezagadosOnly={rezagadosOnly}
-        setRezagadosOnly={setRezagadosOnly}
         sortBy={sortBy}
         setSortBy={setSortBy}
         fechaTipo={fechaTipo}
@@ -594,7 +578,6 @@ export default function RotulosBoletasView() {
         clientes={clientes}
         selectedClienteId={selectedClienteId}
         setSelectedClienteId={setSelectedClienteId}
-        rezagadosCount={stats.rezagados24h}
         onResetPage={() => setPage(1)}
       />
 
@@ -689,7 +672,6 @@ export default function RotulosBoletasView() {
                       onDuplicate={(it) => setFormModal({ open: true, mode: 'duplicate', item: it })}
                       onCancel={handleCancelSolicitud}
                       onPassToPrep={handlePassToPrep}
-                      onOpenObserve={setObserveTarget}
                       onOpenPack={setPackTarget}
                       onOpenDispatch={setDispatchTarget}
                       onRevertEstado={handleRevertEstado}
@@ -747,15 +729,6 @@ export default function RotulosBoletasView() {
         onClose={() => setFormModal({ open: false, mode: 'create', item: null })}
         onSaved={async (_item, msg) => {
           showToast('success', msg);
-          await loadSolicitudes();
-        }}
-      />
-
-      <RotuloObserveModal
-        solicitud={observeTarget}
-        onClose={() => setObserveTarget(null)}
-        onUpdated={async (_item, msg) => {
-          showToast('info', msg);
           await loadSolicitudes();
         }}
       />

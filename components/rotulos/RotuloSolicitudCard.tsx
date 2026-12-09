@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import {
-  AlertTriangle,
   Box,
   Building2,
   Check,
@@ -46,7 +45,6 @@ interface RotuloSolicitudCardProps {
   onDuplicate: (item: SolicitudRotuloAgencia) => void;
   onCancel: (item: SolicitudRotuloAgencia) => void;
   onPassToPrep: (item: SolicitudRotuloAgencia) => void;
-  onOpenObserve: (item: SolicitudRotuloAgencia) => void;
   onOpenPack: (item: SolicitudRotuloAgencia) => void;
   onOpenDispatch: (item: SolicitudRotuloAgencia) => void;
   onRevertEstado: (item: SolicitudRotuloAgencia, target: RotuloEstado) => void;
@@ -180,7 +178,6 @@ export default function RotuloSolicitudCard({
   onDuplicate,
   onCancel,
   onPassToPrep,
-  onOpenObserve,
   onOpenPack,
   onOpenDispatch,
   onRevertEstado,
@@ -346,9 +343,9 @@ export default function RotuloSolicitudCard({
               ) : (
                 <span className="font-mono tabular-nums">Doc: {item.destinatario_dni}</span>
               )}
-              {item.referencia_cliente && (
+              {item.observaciones_cliente && (
                 <span className="text-slate-400 truncate hidden sm:inline">
-                  · {item.referencia_cliente}
+                  · {item.observaciones_cliente}
                 </span>
               )}
             </div>
@@ -537,19 +534,6 @@ export default function RotuloSolicitudCard({
               </div>
             )}
 
-            {/* Alerta si fue devuelto a PENDIENTE con nota de corrección */}
-            {item.estado === 'PENDIENTE' && item.motivo_observacion && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <strong className="block text-amber-900">
-                    Devuelto por {item.observado_por_nombre || 'AMEX Courier'} — revisa o corrige:
-                  </strong>
-                  <p className="m-0 mt-0.5 text-amber-900/90 leading-relaxed">{item.motivo_observacion}</p>
-                </div>
-              </div>
-            )}
-
             {/* 2. Bloque Principal en 2 Columnas: Izquierda (Datos + Ticket Recojo) / Derecha (Evidencias) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
               {/* Columna Izquierda (7/12) */}
@@ -560,11 +544,6 @@ export default function RotuloSolicitudCard({
                     <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500">
                       Detalle del destinatario y destino
                     </span>
-                    {item.referencia_cliente && (
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
-                        Pedido: {item.referencia_cliente}
-                      </span>
-                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -633,7 +612,7 @@ export default function RotuloSolicitudCard({
 
                   {item.observaciones_cliente && (
                     <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2">
-                      <span className="font-bold text-slate-800">Indicaciones del cliente: </span>
+                      <span className="font-bold text-slate-800">Pedido e indicaciones: </span>
                       {item.observaciones_cliente}
                     </div>
                   )}
@@ -878,14 +857,10 @@ export default function RotuloSolicitudCard({
                       <button
                         type="button"
                         onClick={() => onEdit(item)}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                          item.motivo_observacion
-                            ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                            : 'bg-[#1e2229] hover:bg-slate-800 text-white'
-                        }`}
+                        className="px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer bg-[#1e2229] hover:bg-slate-800 text-white"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>{item.motivo_observacion ? 'Corregir ahora' : 'Editar'}</span>
+                        <span>Editar</span>
                       </button>
 
                       <button
@@ -929,7 +904,7 @@ export default function RotuloSolicitudCard({
                       {(isSupervisor || (perms.puedePreparar && isSamePreparer)) && (
                         <button
                           type="button"
-                          onClick={() => onOpenObserve(item)}
+                          onClick={() => onRevertEstado(item, 'PENDIENTE')}
                           className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-50 text-xs font-bold text-amber-800 inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />

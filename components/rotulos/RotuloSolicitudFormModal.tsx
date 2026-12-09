@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import React, { useEffect, useRef, useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
 import { authFetch } from '@/lib/portal/authFetch';
 import type { SolicitudRotuloAgencia } from '@/lib/rotulos/types';
@@ -80,11 +80,11 @@ export default function RotuloSolicitudFormModal({
   const [dni, setDni] = useState('');
   const [celular, setCelular] = useState('');
   const [siglas, setSiglas] = useState('');
-  const [cajasEstimadas, setCajasEstimadas] = useState('1');
-  const [referencia, setReferencia] = useState('');
-  const [observaciones, setObservaciones] = useState('');
+  const [cajasEstimadas, setCajasEstimadas] = useState('0');
+  const [indicacionesPedido, setIndicacionesPedido] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cajasInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -97,8 +97,7 @@ export default function RotuloSolicitudFormModal({
       setCelular(initialItem.destinatario_celular || '');
       setSiglas(initialItem.siglas || '');
       setCajasEstimadas(String(initialItem.cajas_estimadas || 1));
-      setReferencia(mode === 'duplicate' ? '' : initialItem.referencia_cliente || '');
-      setObservaciones(initialItem.observaciones_cliente || '');
+      setIndicacionesPedido(initialItem.observaciones_cliente || '');
     } else {
       setClienteId(clientes[0]?.id || '');
       setAgency(INITIAL_NATIONAL_AGENCY_SELECTION);
@@ -106,9 +105,8 @@ export default function RotuloSolicitudFormModal({
       setDni('');
       setCelular('');
       setSiglas('');
-      setCajasEstimadas('1');
-      setReferencia('');
-      setObservaciones('');
+      setCajasEstimadas('0');
+      setIndicacionesPedido('');
     }
   }, [open, mode, initialItem, clientes]);
 
@@ -136,6 +134,13 @@ export default function RotuloSolicitudFormModal({
       return;
     }
 
+    const parsedCajas = Number(cajasEstimadas);
+    if (!Number.isInteger(parsedCajas) || parsedCajas < 1 || parsedCajas > 500) {
+      setError('La cantidad estimada de cajas/bultos debe ser mínimo 1.');
+      cajasInputRef.current?.focus();
+      return;
+    }
+
     const payload: Record<string, unknown> = {
       agencia_carrier: agency.carrier,
       agencia_otra: agency.carrier === 'OTRA' ? agency.customCarrierName || '' : null,
@@ -150,9 +155,8 @@ export default function RotuloSolicitudFormModal({
       destinatario_dni: dni,
       destinatario_celular: celular,
       siglas: siglas || null,
-      cajas_estimadas: Number(cajasEstimadas) || 1,
-      referencia_cliente: referencia || null,
-      observaciones_cliente: observaciones || null,
+      cajas_estimadas: parsedCajas,
+      observaciones_cliente: indicacionesPedido.trim() || null,
     };
 
     if (canSelectCliente && mode !== 'edit') {
@@ -229,16 +233,6 @@ export default function RotuloSolicitudFormModal({
 
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-          {mode === 'edit' && initialItem?.estado === 'PENDIENTE' && initialItem.motivo_observacion && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block">Nota de AMEX Courier (corrige y guarda los cambios):</strong>
-                <span>{initialItem.motivo_observacion}</span>
-              </div>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             {/* Columna izquierda: Cliente (si aplica) + Datos del Destinatario y Envío */}
             <div className="space-y-3 min-w-0">
@@ -334,66 +328,52 @@ export default function RotuloSolicitudFormModal({
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Siglas para el rótulo (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={24}
-                      value={siglas}
-                      onChange={(e) => setSiglas(e.target.value.toUpperCase())}
-                      placeholder="EJ. CE150, YA-12"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
-                    />
-                  </div>
+                  <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        Siglas o código de caja para el rótulo (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={siglas}
+                        onChange={(e) => setSiglas(e.target.value.toUpperCase())}
+                        placeholder="EJ. CE150, YA-12, WR000514468"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Cantidad estimada de cajas/bultos *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      max={500}
-                      value={cajasEstimadas}
-                      onChange={(e) => setCajasEstimadas(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Nombre o número de tu pedido (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={80}
-                      value={referencia}
-                      onChange={(e) => setReferencia(e.target.value)}
-                      placeholder="Ej. Pedido #458 - Zapatillas Nike / Venta Rosa"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                    />
-                    <p className="text-[10.5px] text-slate-500 m-0 mt-1">
-                      Solo para que ubiques e identifiques rápido este envío si mandas varios en el mismo día.
-                    </p>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        Cantidad estimada de cajas/bultos *
+                      </label>
+                      <input
+                        ref={cajasInputRef}
+                        type="number"
+                        required
+                        min={1}
+                        max={500}
+                        value={cajasEstimadas}
+                        onChange={(e) => setCajasEstimadas(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                      />
+                    </div>
                   </div>
 
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Indicaciones para almacén y embalaje (opcional)
+                      Pedido e indicaciones para almacén y embalaje (opcional)
                     </label>
                     <textarea
                       rows={2}
                       maxLength={300}
-                      value={observaciones}
-                      onChange={(e) => setObservaciones(e.target.value)}
-                      placeholder="Ej. Frágil (perfumes), consolidar 3 cajas en 1 bulto grande, poner film negro..."
+                      value={indicacionesPedido}
+                      onChange={(e) => setIndicacionesPedido(e.target.value)}
+                      placeholder="Ej. Pedido #458 - Zapatillas Nike · Frágil, consolidar 3 cajas en 1 bulto grande..."
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
                     />
                     <p className="text-[10.5px] text-slate-500 m-0 mt-1">
-                      Instrucciones físicas de cómo quieres que AMEX embale, junte o proteja tu mercadería.
+                      Opcional: identifica tu pedido y/o deja instrucciones de cómo quieres que AMEX embale, junte o proteja tu mercadería.
                     </p>
                   </div>
                 </div>
@@ -433,9 +413,7 @@ export default function RotuloSolicitudFormModal({
               {saving
                 ? 'Guardando...'
                 : mode === 'edit'
-                  ? initialItem?.estado === 'PENDIENTE' && initialItem.motivo_observacion
-                    ? 'Corregir y guardar'
-                    : 'Guardar cambios'
+                  ? 'Guardar cambios'
                   : 'Crear aviso pendiente'}
             </button>
           </div>

@@ -48,7 +48,6 @@ export interface SolicitudCreateInput {
   destinatario_celular: string;
   siglas?: string | null;
   cajas_estimadas?: number | string | null;
-  referencia_cliente?: string | null;
   observaciones_cliente?: string | null;
 }
 
@@ -67,7 +66,6 @@ export interface NormalizedSolicitudFields {
   destinatario_celular: string;
   siglas: string | null;
   cajas_estimadas: number;
-  referencia_cliente: string | null;
   observaciones_cliente: string | null;
 }
 
@@ -171,7 +169,6 @@ export function validateAndNormalizeSolicitud(
   }
 
   const siglasRaw = cleanUpper(raw.siglas, 24);
-  const refRaw = String(raw.referencia_cliente || '').trim().slice(0, 80);
   const obsRaw = String(raw.observaciones_cliente || '').trim().slice(0, 300);
 
   return {
@@ -191,7 +188,6 @@ export function validateAndNormalizeSolicitud(
       destinatario_celular: cleanPhone,
       siglas: siglasRaw || null,
       cajas_estimadas: cajasNum,
-      referencia_cliente: refRaw || null,
       observaciones_cliente: obsRaw || null,
     },
   };
@@ -217,7 +213,6 @@ export interface TransitionValidationInput {
   actorRole: PortalRole;
   actorUserId: string;
   perms: RotulosPermissions;
-  motivoObservacion?: string;
   bultosReales?: number;
   numeroOrden?: string;
   codigoOrden?: string;
@@ -235,7 +230,6 @@ export function validateStaffTransition(
     actorRole,
     actorUserId,
     perms,
-    motivoObservacion,
     bultosReales,
     numeroOrden,
     codigoOrden,
@@ -439,7 +433,7 @@ export function mapSolicitudToModulo8Slot(s: SolicitudRotuloAgencia): RotuloBrid
     codigoSolicitud: s.codigo_solicitud,
     clienteId: s.cliente_id,
     clienteNombre: s.cliente_nombre,
-    referenciaCliente: s.referencia_cliente,
+    referenciaCliente: s.observaciones_cliente,
     preparadoPorNombre: s.preparado_por_nombre,
     preparadoEn: s.preparado_en,
     importadoErpEn: s.importado_erp_en,

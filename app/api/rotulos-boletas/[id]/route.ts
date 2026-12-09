@@ -123,16 +123,11 @@ export async function PATCH(
     }
 
     const nowIso = new Date().toISOString();
-    const hadCorrectionNote = Boolean(solicitud.motivo_observacion);
 
     const updatePayload: Record<string, unknown> = {
       ...validated.data,
       actualizado_en: nowIso,
     };
-
-    if (hadCorrectionNote) {
-      updatePayload.motivo_observacion = null;
-    }
 
     let updQuery = auth.portalAdmin
       .from('solicitudes_rotulo_agencia')
@@ -165,7 +160,7 @@ export async function PATCH(
     await logRotuloAuditEvent(auth.portalAdmin, {
       usuarioEmail: auth.email,
       nombreCliente: updated.cliente_nombre,
-      tipoEvento: hadCorrectionNote ? 'CORREGIR_AVISO_AGENCIA' : 'EDITAR_AVISO_AGENCIA',
+      tipoEvento: 'EDITAR_AVISO_AGENCIA',
       detalles: {
         solicitud_id: updated.id,
         codigo_solicitud: updated.codigo_solicitud,
@@ -180,9 +175,7 @@ export async function PATCH(
         ...updated,
         evidencias: evidencesMap.get(updated.id) || [],
       },
-      mensaje: hadCorrectionNote
-        ? `Aviso ${updated.codigo_solicitud} corregido y actualizado en Pendiente.`
-        : `Aviso ${updated.codigo_solicitud} actualizado.`,
+      mensaje: `Aviso ${updated.codigo_solicitud} actualizado.`,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Error al actualizar el aviso';
