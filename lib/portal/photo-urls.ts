@@ -43,3 +43,23 @@ export function isAuthorizedTibPhotoUrl(url?: string | null): url is string {
     return false;
   }
 }
+
+/**
+ * Selecciona la foto inicial recomendada al abrir el visor:
+ * En capturas multicámara de Cargo System (www.tibgrupo.com, >= 4 fotos),
+ * la foto 1 suele ser un fotograma oscuro vacío (~1 KB) y la foto 2 es la toma principal en báscula.
+ */
+export function getPreferredInitialPhotoIndex(photos: readonly string[]): number {
+  if (photos.length >= 4) {
+    try {
+      const firstHost = new URL(photos[0]).hostname.toLowerCase();
+      const secondHost = new URL(photos[1]).hostname.toLowerCase();
+      if (firstHost === 'www.tibgrupo.com' && secondHost === 'www.tibgrupo.com') {
+        return 1;
+      }
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}

@@ -21,6 +21,7 @@ import { trackPortalEvent } from '@/lib/analytics/tracker';
 import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { resolveConsignatarioEnterMatch } from '@/lib/portal/keywords';
 import { formatLimaDateRangeSummary } from '@/lib/portal/limaTime';
+import { parseTibImageUrls } from '@/lib/portal/photo-urls';
 import {
   DEFAULT_PACKAGE_SORT,
   formatWeightRangeSummary,
@@ -1333,6 +1334,7 @@ export default function WarehouseView({
                   const creado = formatDateTimeTIB(pkg.creado_en);
                   const modificado = formatDateTimeTIB(pkg.actualizado_en || pkg.creado_en);
                   const estadoTexto = getEstadoTexto(pkg);
+                  const photoCount = parseTibImageUrls(pkg.tib_imagen_url).length;
 
                   return (
                     <tr
@@ -1370,7 +1372,7 @@ export default function WarehouseView({
                         <div style={{ fontSize: '11px', color: '#9ca3af' }}>{modificado.time}</div>
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                        {pkg.tib_imagen_url ? (
+                        {photoCount > 0 ? (
                           <button
                             type="button"
                             className="amex-focus-ring"
@@ -1401,12 +1403,17 @@ export default function WarehouseView({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '6px',
+                              whiteSpace: 'nowrap',
                               boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                             }}
-                            title="Ver foto tomada en bodega Miami"
+                            title={
+                              photoCount > 1
+                                ? `Ver ${photoCount} fotos tomadas en bodega Miami`
+                                : 'Ver foto tomada en bodega Miami'
+                            }
                           >
                             <Camera style={{ width: '14px', height: '14px', color: '#ea580c' }} aria-hidden="true" />
-                            <span>Ver imagen</span>
+                            <span>{photoCount > 1 ? `Ver fotos (${photoCount})` : 'Ver imagen'}</span>
                           </button>
                         ) : (
                           <span

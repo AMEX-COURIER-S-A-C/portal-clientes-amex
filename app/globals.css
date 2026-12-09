@@ -278,6 +278,16 @@ dialog.amex-native-dialog-dark::backdrop {
   outline-offset: 2px;
 }
 
+.amex-photo-fade {
+  transition: opacity 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amex-photo-fade {
+    transition: none;
+  }
+}
+
 @media (forced-colors: active) {
   .amex-input:focus-visible,
   .amex-focus-ring:focus-visible {
