@@ -14,6 +14,7 @@ import {
   AlertCircle,
   ArrowRightLeft,
   SlidersHorizontal,
+  Check,
 } from 'lucide-react';
 import ExcelExportDropdown from '@/components/ExcelExportDropdown';
 import WarehouseAdvancedFiltersPanel from '@/components/warehouse/WarehouseAdvancedFiltersPanel';
@@ -35,6 +36,7 @@ import {
 } from '@/lib/portal/scroll';
 import { WarehouseTableSkeletonRows } from '@/components/ui/PortalSkeletons';
 import TablePaginationBar from '@/components/ui/TablePaginationBar';
+import { formatCount } from '@/lib/portal/pagination';
 import {
   ESTADOS_DISPONIBLES,
   formatDateTimeTIB,
@@ -68,9 +70,11 @@ export interface WarehouseViewProps {
   appliedTracking: string;
   handleClearWr: () => void;
   handleClearTracking: () => void;
-  filterConsignatario: string;
-  setFilterConsignatario: React.Dispatch<React.SetStateAction<string>>;
-  onSelectConsignatario: (nombre: string) => void;
+  filterConsignatarios: string[];
+  onToggleConsignatario: (nombre: string) => void;
+  onAddConsignatario: (nombre: string) => void;
+  onRemoveConsignatario: (nombre: string) => void;
+  onClearConsignatarios: () => void;
   filterTipo: string;
   setFilterTipo: React.Dispatch<React.SetStateAction<string>>;
   filterEstado: string;
@@ -134,9 +138,11 @@ export default function WarehouseView({
   appliedTracking,
   handleClearWr,
   handleClearTracking,
-  filterConsignatario,
-  setFilterConsignatario,
-  onSelectConsignatario,
+  filterConsignatarios,
+  onToggleConsignatario,
+  onAddConsignatario,
+  onRemoveConsignatario,
+  onClearConsignatarios,
   filterTipo,
   setFilterTipo,
   filterEstado,
@@ -176,9 +182,26 @@ export default function WarehouseView({
   onShowErrorToast,
 }: WarehouseViewProps) {
   const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const tableScrollRef = React.useRef<HTMLDivElement | null>(null);
   const consignatarioInputRef = React.useRef<HTMLInputElement | null>(null);
   const [isEditingConsignatario, setIsEditingConsignatario] = React.useState(false);
   const [mobileScrollNonce, setMobileScrollNonce] = React.useState(0);
+  const [hasTableHorizontalOverflow, setHasTableHorizontalOverflow] = React.useState(false);
+
+  React.useEffect(() => {
+    const el = tableScrollRef.current;
+    if (!el) return;
+    const measureOverflow = () => {
+      setHasTableHorizontalOverflow(el.scrollWidth - el.clientWidth > 2);
+    };
+    measureOverflow();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measureOverflow);
+    observer.observe(el);
+    const tableEl = el.querySelector('table');
+    if (tableEl) observer.observe(tableEl);
+    return () => observer.disconnect();
+  }, [paquetes.length]);
 
   React.useEffect(() => {
     if (!isConsignatarioFilterOpen) {
@@ -205,25 +228,58 @@ export default function WarehouseView({
     handleSearchClick();
   };
 
-  const selectConsignatarioFromUi = (nombre: string) => {
+  const selectedConsignatariosSet = React.useMemo(
+    () => new Set(filterConsignatarios),
+    [filterConsignatarios]
+  );
+  const selectedConsignatariosCount = filterConsignatarios.length;
+  const consignatarioSummaryLabel =
+    selectedConsignatariosCount === 0
+      ? ''
+      : selectedConsignatariosCount === 1
+      ? filterConsignatarios[0]
+      : `${selectedConsignatariosCount} consignatarios`;
+
+  const toggleConsignatarioFromUi = (nombre: string) => {
     const cleanName = nombre.trim();
-    setIsEditingConsignatario(false);
+    if (!cleanName) return;
+    onToggleConsignatario(cleanName);
+    setIsEditingConsignatario(true);
+    if (!isMobileViewport()) {
+      consignatarioInputRef.current?.focus();
+    }
+  };
+
+  const addConsignatarioFromEnter = (nombre: string) => {
+    const cleanName = nombre.trim();
+    if (!cleanName) return;
+    onAddConsignatario(cleanName);
     setConsignatarioSearchTerm('');
+    setIsEditingConsignatario(true);
+    if (!isMobileViewport()) {
+      consignatarioInputRef.current?.focus();
+    }
+  };
+
+  const clearAllConsignatariosFromUi = () => {
+    onClearConsignatarios();
+    setConsignatarioSearchTerm('');
+    setIsEditingConsignatario(false);
     setIsConsignatarioFilterOpen(false);
     consignatarioInputRef.current?.blur();
     if (isMobileViewport()) {
       dismissMobileKeyboard();
-      if (cleanName) {
-        setMobileScrollNonce((n) => n + 1);
-      }
     }
-    onSelectConsignatario(cleanName);
   };
 
   const displayedConsignatarioValue = isEditingConsignatario
     ? consignatarioSearchTerm
-    : filterConsignatario;
-  const hasSelectedConsignatarioStyle = Boolean(filterConsignatario) && !isEditingConsignatario;
+    : consignatarioSummaryLabel;
+  const hasSelectedConsignatarioStyle =
+    selectedConsignatariosCount > 0 && !isEditingConsignatario;
+  const showConsignatarioClearButton = isEditingConsignatario
+    ? Boolean(consignatarioSearchTerm)
+    : selectedConsignatariosCount > 0;
 
   const goToPage = (nextPage: number, shouldScroll = false) => {
     if (nextPage === currentPage) return;
@@ -232,6 +288,25 @@ export default function WarehouseView({
       scrollElementToStart(tableContainerRef.current);
     }
   };
+
+  const visibleCount = paquetes.length;
+  const showVisibleCount = !isLoading || visibleCount > 0;
+  const paginationSummary = (
+    <>
+      Pág. <strong style={{ color: '#111827' }}>{formatCount(currentPage)}</strong> de{' '}
+      <strong style={{ color: '#111827' }}>{formatCount(totalPages)}</strong> (
+      {formatCount(totalFilteredCount)} registros)
+      {showVisibleCount && (
+        <>
+          {' · '}
+          <span style={{ whiteSpace: 'nowrap' }}>
+            Mostrando <strong style={{ color: '#111827' }}>{formatCount(visibleCount)}</strong>{' '}
+            {visibleCount === 1 ? 'paquete' : 'paquetes'}
+          </span>
+        </>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -248,12 +323,12 @@ export default function WarehouseView({
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <span style={{ fontSize: '12px', color: '#6b7280', backgroundColor: '#ffffff', padding: '6px 12px', borderRadius: '6px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>
-            Total: <strong style={{ color: '#111827', fontWeight: 800 }}>{(totalSystemCount || totalFilteredCount).toLocaleString()}</strong>
+            Total: <strong style={{ color: '#111827', fontWeight: 800 }}>{formatCount(totalSystemCount || totalFilteredCount)}</strong>
           </span>
 
           {activeFiltersCount > 0 && (
             <span style={{ fontSize: '11.5px', color: '#ff5722', backgroundColor: '#fff3e0', border: '1px solid #ffccbc', padding: '6px 10px', borderRadius: '6px', fontWeight: 700 }}>
-              {totalFilteredCount.toLocaleString()} coincidencia(s)
+              {formatCount(totalFilteredCount)} coincidencia(s)
             </span>
           )}
 
@@ -538,22 +613,22 @@ export default function WarehouseView({
               aria-controls={isConsignatarioFilterOpen ? 'wh-consignatario-listbox' : undefined}
               aria-label="Buscar consignatario"
               autoComplete="off"
-              className="amex-input"
+              className="amex-input-blue"
               value={displayedConsignatarioValue}
-              onFocus={(e) => {
+              onFocus={() => {
                 setIsConsignatarioFilterOpen(true);
-                if (filterConsignatario && !isEditingConsignatario) {
-                  const el = e.currentTarget;
-                  requestAnimationFrame(() => el.select());
+                if (!isEditingConsignatario) {
+                  setIsEditingConsignatario(true);
+                  setConsignatarioSearchTerm('');
                 }
               }}
-              onClick={(e) => {
+              onClick={() => {
                 if (!isConsignatarioFilterOpen) {
                   setIsConsignatarioFilterOpen(true);
                 }
-                if (filterConsignatario && !isEditingConsignatario) {
-                  const el = e.currentTarget;
-                  requestAnimationFrame(() => el.select());
+                if (!isEditingConsignatario) {
+                  setIsEditingConsignatario(true);
+                  setConsignatarioSearchTerm('');
                 }
               }}
               onChange={(e) => {
@@ -573,7 +648,7 @@ export default function WarehouseView({
                       consignatarioOptions
                     );
                     if (matchedName) {
-                      selectConsignatarioFromUi(matchedName);
+                      addConsignatarioFromEnter(matchedName);
                       return;
                     }
                   }
@@ -586,13 +661,21 @@ export default function WarehouseView({
                   e.currentTarget.blur();
                 }
               }}
-              placeholder="Buscar consignatario..."
-              title={filterConsignatario || 'Buscar consignatario en el catálogo'}
+              placeholder={
+                selectedConsignatariosCount > 0
+                  ? 'Agregar otro consignatario...'
+                  : 'Buscar consignatario...'
+              }
+              title={
+                selectedConsignatariosCount > 0
+                  ? filterConsignatarios.join(', ')
+                  : 'Buscar consignatario en el catálogo'
+              }
               style={{
                 width: '100%',
                 height: '42px',
                 paddingLeft: '38px',
-                paddingRight: displayedConsignatarioValue ? '64px' : '36px',
+                paddingRight: showConsignatarioClearButton ? '64px' : '36px',
                 borderRadius: '6px',
                 border: isConsignatarioFilterOpen
                   ? '1px solid #2563eb'
@@ -609,7 +692,7 @@ export default function WarehouseView({
               }}
             />
 
-            {displayedConsignatarioValue && (
+            {showConsignatarioClearButton && (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
@@ -619,13 +702,23 @@ export default function WarehouseView({
                     setConsignatarioSearchTerm('');
                     consignatarioInputRef.current?.focus();
                   } else {
-                    setFilterConsignatario('');
-                    setCurrentPage(1);
-                    setConsignatarioSearchTerm('');
+                    clearAllConsignatariosFromUi();
                   }
                 }}
-                title={isEditingConsignatario ? 'Limpiar texto de búsqueda' : 'Quitar filtro de consignatario'}
-                aria-label={isEditingConsignatario ? 'Limpiar texto de búsqueda' : 'Quitar filtro de consignatario'}
+                title={
+                  isEditingConsignatario
+                    ? 'Limpiar texto de búsqueda'
+                    : selectedConsignatariosCount > 1
+                    ? 'Quitar todos los consignatarios seleccionados'
+                    : 'Quitar filtro de consignatario'
+                }
+                aria-label={
+                  isEditingConsignatario
+                    ? 'Limpiar texto de búsqueda'
+                    : selectedConsignatariosCount > 1
+                    ? 'Quitar todos los consignatarios seleccionados'
+                    : 'Quitar filtro de consignatario'
+                }
                 className="amex-focus-ring"
                 style={{
                   position: 'absolute',
@@ -692,6 +785,9 @@ export default function WarehouseView({
             {isConsignatarioFilterOpen && (
               <div
                 id="wh-consignatario-listbox"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Catálogo de Consignatarios"
                 style={{
                   position: 'absolute',
                   top: '46px',
@@ -731,25 +827,44 @@ export default function WarehouseView({
                       ? 'Catálogo de Consignatarios'
                       : 'Mis Consignatarios Asignados'}
                   </span>
-                  <span
-                    style={{
-                      fontSize: '10.5px',
-                      fontWeight: 700,
-                      color: '#1d4ed8',
-                      backgroundColor: '#dbeafe',
-                      padding: '2px 7px',
-                      borderRadius: '999px',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {consignatarioOptionsTotal.toLocaleString()} disp.
-                  </span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    {selectedConsignatariosCount > 0 && (
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 800,
+                          color: '#ffffff',
+                          backgroundColor: '#2563eb',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {selectedConsignatariosCount} selec.
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        fontSize: '10.5px',
+                        fontWeight: 700,
+                        color: '#1d4ed8',
+                        backgroundColor: '#dbeafe',
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {formatCount(consignatarioOptionsTotal)} disp.
+                    </span>
+                  </div>
                 </div>
 
                 <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
                   <div
+                    role="option"
+                    aria-selected={selectedConsignatariosCount === 0}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => selectConsignatarioFromUi('')}
+                    onClick={clearAllConsignatariosFromUi}
                     style={{
                       padding: '9px 12px',
                       borderBottom: '1px solid #f1f5f9',
@@ -757,15 +872,17 @@ export default function WarehouseView({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      backgroundColor: !filterConsignatario ? '#eff6ff' : '#ffffff',
-                      fontWeight: !filterConsignatario ? 700 : 600,
+                      backgroundColor: selectedConsignatariosCount === 0 ? '#eff6ff' : '#ffffff',
+                      fontWeight: selectedConsignatariosCount === 0 ? 700 : 600,
                       fontSize: '12px',
-                      color: !filterConsignatario ? '#1d4ed8' : '#334155',
+                      color: selectedConsignatariosCount === 0 ? '#1d4ed8' : '#334155',
                     }}
                   >
                     <span>📋 Todos los consignatarios (Ver todo)</span>
-                    {!filterConsignatario && (
+                    {selectedConsignatariosCount === 0 ? (
                       <span style={{ fontSize: '11px', color: '#2563eb', fontWeight: 800 }}>✓ Activo</span>
+                    ) : (
+                      <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Limpiar</span>
                     )}
                   </div>
 
@@ -779,18 +896,23 @@ export default function WarehouseView({
                     </div>
                   ) : (
                     consignatarioOptions.map((item) => {
-                      const isSelected = filterConsignatario === item.nombre;
+                      const isSelected = selectedConsignatariosSet.has(item.nombre);
                       return (
                         <div
                           key={item.id || item.nombre}
+                          role="option"
+                          aria-selected={isSelected}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => selectConsignatarioFromUi(item.nombre)}
+                          onClick={() => toggleConsignatarioFromUi(item.nombre)}
                           style={{
                             padding: '9px 12px',
                             borderBottom: '1px solid #f8fafc',
                             cursor: 'pointer',
-                            backgroundColor: isSelected ? '#dbeafe' : '#ffffff',
+                            backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
                             transition: 'background-color 0.1s ease',
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '10px',
                           }}
                           onMouseEnter={(e) => {
                             if (!isSelected) e.currentTarget.style.backgroundColor = '#f1f5f9';
@@ -799,37 +921,58 @@ export default function WarehouseView({
                             if (!isSelected) e.currentTarget.style.backgroundColor = '#ffffff';
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                            <span
-                              style={{
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                color: isSelected ? '#1e3a8a' : '#0f172a',
-                                wordBreak: 'break-word',
-                              }}
-                            >
-                              {item.nombre}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                color: '#0369a1',
-                                backgroundColor: '#e0f2fe',
-                                padding: '2px 7px',
-                                borderRadius: '999px',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {Number(item.total_paquetes || 0).toLocaleString()} paq.
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '3px', display: 'flex', gap: '8px' }}>
-                            <span>Recibidos: {item.recibidos || 0}</span>
-                            <span>•</span>
-                            <span>Enviados: {item.enviados || 0}</span>
-                            <span>•</span>
-                            <span>Entregados: {item.entregados || 0}</span>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: '16px',
+                              height: '16px',
+                              minWidth: '16px',
+                              marginTop: '1px',
+                              borderRadius: '4px',
+                              border: isSelected ? '1.5px solid #2563eb' : '1.5px solid #cbd5e1',
+                              backgroundColor: isSelected ? '#2563eb' : '#ffffff',
+                              color: '#ffffff',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'background-color 0.12s ease, border-color 0.12s ease',
+                            }}
+                          >
+                            {isSelected && <Check style={{ width: '11px', height: '11px' }} strokeWidth={3} />}
+                          </span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                              <span
+                                style={{
+                                  fontSize: '12px',
+                                  fontWeight: 700,
+                                  color: isSelected ? '#1e3a8a' : '#0f172a',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {item.nombre}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  color: '#0369a1',
+                                  backgroundColor: '#e0f2fe',
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {formatCount(Number(item.total_paquetes || 0))} paq.
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '3px', display: 'flex', gap: '8px' }}>
+                              <span>Recibidos: {formatCount(item.recibidos || 0)}</span>
+                              <span>•</span>
+                              <span>Enviados: {formatCount(item.enviados || 0)}</span>
+                              <span>•</span>
+                              <span>Entregados: {formatCount(item.entregados || 0)}</span>
+                            </div>
                           </div>
                         </div>
                       );
@@ -858,7 +1001,8 @@ export default function WarehouseView({
               style={{
                 width: '100%',
                 height: '42px',
-                padding: '0 12px',
+                padding: '8px 12px',
+                lineHeight: '24px',
                 borderRadius: '6px',
                 border: '1px solid #d1d5db',
                 fontSize: '13px',
@@ -897,7 +1041,8 @@ export default function WarehouseView({
               style={{
                 width: '100%',
                 height: '42px',
-                padding: '0 12px',
+                padding: '8px 12px',
+                lineHeight: '24px',
                 borderRadius: '6px',
                 border: '1px solid #d1d5db',
                 fontSize: '13px',
@@ -958,7 +1103,8 @@ export default function WarehouseView({
                 filters={{
                   wr: appliedWr,
                   tracking: appliedTracking,
-                  consignatario: filterConsignatario,
+                  consignatario: filterConsignatarios.length === 1 ? filterConsignatarios[0] : '',
+                  consignatarios: filterConsignatarios,
                   tipo: filterTipo,
                   estado: filterEstado,
                   fechaTipo: filterFechaTipo,
@@ -1032,7 +1178,7 @@ export default function WarehouseView({
             <button
               type="button"
               onClick={handleClearFilters}
-              className="w-full sm:w-auto amex-focus-ring"
+              className="w-auto amex-focus-ring"
               style={{
                 backgroundColor: '#ffffff',
                 color: '#4b5563',
@@ -1113,20 +1259,47 @@ export default function WarehouseView({
                 </button>
               </span>
             )}
-            {filterConsignatario.trim() && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
-                Cliente: {filterConsignatario}
+            {filterConsignatarios.map((nombre) => (
+              <span
+                key={nombre}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '4px',
+                  padding: '2px 8px',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                }}
+              >
+                Cliente: {nombre}
                 <button
                   type="button"
-                  onClick={() => { setFilterConsignatario(''); setCurrentPage(1); }}
-                  aria-label="Quitar filtro Cliente"
+                  onClick={() => onRemoveConsignatario(nombre)}
+                  aria-label={`Quitar filtro Cliente ${nombre}`}
                   className="amex-focus-ring"
-                  style={{ background: 'none', border: 'none', padding: 0, minWidth: '24px', minHeight: '24px', margin: '-4px -6px -4px 0', borderRadius: '4px', color: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    minWidth: '24px',
+                    minHeight: '24px',
+                    margin: '-4px -6px -4px 0',
+                    borderRadius: '4px',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
                   <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
                 </button>
               </span>
-            )}
+            ))}
             {filterTipo.trim() && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11.5px', fontWeight: 600 }}>
                 Tipo: {filterTipo}
@@ -1258,24 +1431,20 @@ export default function WarehouseView({
           totalPages={totalPages}
           paginationPages={paginationPages}
           onPageChange={(nextPage) => goToPage(nextPage, false)}
-          summary={
-            <>
-              Pág. <strong style={{ color: '#111827' }}>{currentPage}</strong> de{' '}
-              <strong style={{ color: '#111827' }}>{totalPages.toLocaleString()}</strong> (
-              {totalFilteredCount.toLocaleString()} registros)
-            </>
-          }
+          summary={paginationSummary}
         />
 
-        <div className="flex md:hidden items-center justify-between px-4 py-2.5 bg-[#f8fafc] border-b border-gray-200 text-xs">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#374151' }}>
-            <ArrowRightLeft style={{ width: '13px', height: '13px', color: '#ff5722' }} aria-hidden="true" />
-            <span>Desliza para ver más datos</span>
+        {hasTableHorizontalOverflow && (
+          <div className="flex items-center justify-between px-4 py-2.5 bg-[#f8fafc] border-b border-gray-200 text-xs">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#374151' }}>
+              <ArrowRightLeft style={{ width: '13px', height: '13px', color: '#ff5722' }} aria-hidden="true" />
+              <span>Desliza para ver más datos</span>
+            </div>
+            <span style={{ fontSize: '11px', color: '#9ca3af', fontWeight: 500 }}>
+              ↔ 9 columnas
+            </span>
           </div>
-          <span style={{ fontSize: '11px', color: '#9ca3af', fontWeight: 500 }}>
-            ↔ 9 columnas
-          </span>
-        </div>
+        )}
 
         {isSearching && (
           <div style={{ height: '3px', width: '100%', backgroundColor: '#ffedd5', overflow: 'hidden', position: 'relative' }}>
@@ -1294,6 +1463,7 @@ export default function WarehouseView({
         )}
 
         <div
+          ref={tableScrollRef}
           tabIndex={0}
           role="region"
           aria-label="Tabla de paquetes Warehouse"
@@ -1449,13 +1619,7 @@ export default function WarehouseView({
           totalPages={totalPages}
           paginationPages={paginationPages}
           onPageChange={(nextPage) => goToPage(nextPage, true)}
-          summary={
-            <>
-              Pág. <strong style={{ color: '#111827' }}>{currentPage}</strong> de{' '}
-              <strong style={{ color: '#111827' }}>{totalPages.toLocaleString()}</strong> (
-              {totalFilteredCount.toLocaleString()} registros)
-            </>
-          }
+          summary={paginationSummary}
         />
       </div>
     </>

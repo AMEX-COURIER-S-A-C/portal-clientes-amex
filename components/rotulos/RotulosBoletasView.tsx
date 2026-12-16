@@ -14,6 +14,7 @@ import {
 import { usePortalSession } from '@/components/portal/PortalShell';
 import TablePaginationBar from '@/components/ui/TablePaginationBar';
 import { authFetch } from '@/lib/portal/authFetch';
+import { formatCount } from '@/lib/portal/pagination';
 import {
   formatLimaDateForInput,
   getLimaDatePresetRange,
@@ -599,11 +600,30 @@ export default function RotulosBoletasView() {
             <Tags className="w-5 h-5" />
           </div>
           <p className="text-sm font-bold text-slate-900 m-0">
-            No se encontraron avisos con los filtros actuales
+            {vista === 'historial' &&
+            !searchQuery.trim() &&
+            estado === 'TODOS' &&
+            agencia === 'TODAS' &&
+            modalidad === 'TODAS' &&
+            !selectedClienteId &&
+            datePreset === 'all' &&
+            !fechaDesde &&
+            !fechaHasta
+              ? 'Aún no hay avisos registrados'
+              : 'No se encontraron avisos con los filtros actuales'}
           </p>
           <p className="text-xs text-slate-500 m-0 max-w-md mx-auto">
             {vista === 'bandeja'
               ? 'Crea un nuevo aviso de despacho o cambia a "Historial (Día / Mes / Año)" para consultar días anteriores.'
+              : !searchQuery.trim() &&
+                estado === 'TODOS' &&
+                agencia === 'TODAS' &&
+                modalidad === 'TODAS' &&
+                !selectedClienteId &&
+                datePreset === 'all' &&
+                !fechaDesde &&
+                !fechaHasta
+              ? 'Cuando se registren avisos de despacho aparecerán listados aquí.'
               : 'Prueba ampliando el rango de fechas o limpiando los filtros aplicados.'}
           </p>
         </div>
@@ -695,9 +715,18 @@ export default function RotulosBoletasView() {
             onPageChange={(nextPage) => setPage(nextPage)}
             summary={
               <>
-                Pág. <strong className="text-slate-900">{page}</strong> de{' '}
-                <strong className="text-slate-900">{totalPages.toLocaleString()}</strong> (
-                {total.toLocaleString()} {total === 1 ? 'aviso' : 'avisos'})
+                Pág. <strong className="text-slate-900">{formatCount(page)}</strong> de{' '}
+                <strong className="text-slate-900">{formatCount(totalPages)}</strong> (
+                {formatCount(total)} {total === 1 ? 'aviso' : 'avisos'})
+                {(!loading || items.length > 0) && (
+                  <>
+                    {' · '}
+                    <span className="whitespace-nowrap">
+                      Mostrando <strong className="text-slate-900">{formatCount(items.length)}</strong>{' '}
+                      {items.length === 1 ? 'aviso' : 'avisos'}
+                    </span>
+                  </>
+                )}
               </>
             }
             trailingSlot={

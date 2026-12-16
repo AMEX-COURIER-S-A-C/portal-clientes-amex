@@ -1,6 +1,7 @@
 'use client';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
 import { authFetch } from '@/lib/portal/authFetch';
+import { formatCount } from '@/lib/portal/pagination';
 import type { PackageSortBy } from '@/lib/portal/packageQueryOptions';
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -20,7 +21,8 @@ export interface ExcelExportDropdownProps {
   filters: {
     wr: string;
     tracking: string;
-    consignatario: string;
+    consignatario?: string;
+    consignatarios?: string[];
     tipo: string;
     estado: string;
     fechaTipo?: 'creado_en' | 'actualizado_en';
@@ -276,7 +278,7 @@ export default function ExcelExportDropdown({
               </span>
             </div>
             <span style={badgeStyle('#eff6ff', '#1d4ed8')}>
-              {totalFilteredCount.toLocaleString()}
+              {formatCount(totalFilteredCount)}
             </span>
           </button>
 
@@ -295,7 +297,7 @@ export default function ExcelExportDropdown({
               </span>
             </div>
             <span style={badgeStyle('#f1f5f9', '#475569')}>
-              {(totalSystemCount || totalFilteredCount).toLocaleString()}
+              {formatCount(totalSystemCount || totalFilteredCount)}
             </span>
           </button>
 

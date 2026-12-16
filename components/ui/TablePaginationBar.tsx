@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { computePaginationPages } from '@/lib/portal/pagination';
+import { computePaginationPages, formatCount } from '@/lib/portal/pagination';
 
 export interface TablePaginationBarProps {
   currentPage: number;
@@ -216,7 +216,7 @@ export default function TablePaginationBar({
                   }}
                   title="Última página"
                 >
-                  {safeTotal.toLocaleString()} »
+                  {formatCount(safeTotal)} »
                 </button>
               )}
             </div>

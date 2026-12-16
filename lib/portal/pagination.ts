@@ -1,3 +1,15 @@
+const COUNT_FORMATTER = new Intl.NumberFormat('es-PE', {
+  useGrouping: 'always',
+});
+
+/**
+ * Formatea contadores enteros de forma consistente (incluyendo números de 4 dígitos como 1,366).
+ */
+export function formatCount(value: number | null | undefined): string {
+  const safe = Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : 0;
+  return COUNT_FORMATTER.format(safe);
+}
+
 /**
  * Calcula la ventana de números de página visibles alrededor de `currentPage`.
  * Módulo puro reutilizable para pruebas unitarias con `node --test`.

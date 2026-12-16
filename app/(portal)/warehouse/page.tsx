@@ -27,6 +27,7 @@ interface SavedWarehouseState {
   filterWr?: string;
   filterTracking?: string;
   filterConsignatario?: string;
+  filterConsignatarios?: string[];
   filterTipo?: string;
   filterEstado?: string;
   filterFechaTipo?: 'creado_en' | 'actualizado_en';
@@ -37,6 +38,27 @@ interface SavedWarehouseState {
   filterSortBy?: PackageSortBy;
   datePreset?: string;
   showAdvancedFilters?: boolean;
+}
+
+function normalizeSavedConsignatarios(saved: SavedWarehouseState): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  const pushClean = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const clean = raw.trim();
+    if (!clean || seen.has(clean)) return;
+    if (result.length >= 50) return;
+    seen.add(clean);
+    result.push(clean);
+  };
+  if (Array.isArray(saved.filterConsignatarios)) {
+    for (const item of saved.filterConsignatarios) {
+      pushClean(item);
+    }
+  } else if (typeof saved.filterConsignatario === 'string') {
+    pushClean(saved.filterConsignatario);
+  }
+  return result;
 }
 
 function readSavedWarehouseState(): SavedWarehouseState {
@@ -78,7 +100,9 @@ export default function WarehousePage() {
   const [filterTracking, setFilterTracking] = useState(initialSaved.filterTracking || '');
   const [appliedWr, setAppliedWr] = useState((initialSaved.filterWr || '').trim());
   const [appliedTracking, setAppliedTracking] = useState((initialSaved.filterTracking || '').trim());
-  const [filterConsignatario, setFilterConsignatario] = useState(initialSaved.filterConsignatario || '');
+  const [filterConsignatarios, setFilterConsignatarios] = useState<string[]>(() =>
+    normalizeSavedConsignatarios(initialSaved)
+  );
   const [filterTipo, setFilterTipo] = useState(initialSaved.filterTipo || '');
   const [filterEstado, setFilterEstado] = useState(initialSaved.filterEstado || '');
 
@@ -124,7 +148,7 @@ export default function WarehousePage() {
         currentPage,
         filterWr: appliedWr,
         filterTracking: appliedTracking,
-        filterConsignatario,
+        filterConsignatarios,
         filterTipo,
         filterEstado,
         filterFechaTipo,
@@ -144,7 +168,7 @@ export default function WarehousePage() {
     currentPage,
     appliedWr,
     appliedTracking,
-    filterConsignatario,
+    filterConsignatarios,
     filterTipo,
     filterEstado,
     filterFechaTipo,
@@ -200,7 +224,7 @@ export default function WarehousePage() {
   const latestFiltersRef = useRef({
     wr: appliedWr,
     tracking: appliedTracking,
-    consignatario: filterConsignatario,
+    consignatarios: filterConsignatarios,
     tipo: filterTipo,
     estado: filterEstado,
     fechaTipo: filterFechaTipo,
@@ -215,7 +239,7 @@ export default function WarehousePage() {
     latestFiltersRef.current = {
       wr: appliedWr,
       tracking: appliedTracking,
-      consignatario: filterConsignatario,
+      consignatarios: filterConsignatarios,
       tipo: filterTipo,
       estado: filterEstado,
       fechaTipo: filterFechaTipo,
@@ -228,7 +252,7 @@ export default function WarehousePage() {
   }, [
     appliedWr,
     appliedTracking,
-    filterConsignatario,
+    filterConsignatarios,
     filterTipo,
     filterEstado,
     filterFechaTipo,
@@ -246,7 +270,7 @@ export default function WarehousePage() {
       customFilters?: {
         wr?: string;
         tracking?: string;
-        consignatario?: string;
+        consignatarios?: string[];
         tipo?: string;
         estado?: string;
         fechaTipo?: 'creado_en' | 'actualizado_en';
@@ -276,7 +300,8 @@ export default function WarehousePage() {
         const current = latestFiltersRef.current;
         const activeWr = customFilters?.wr !== undefined ? customFilters.wr : current.wr;
         const activeTracking = customFilters?.tracking !== undefined ? customFilters.tracking : current.tracking;
-        const activeConsignatario = customFilters?.consignatario !== undefined ? customFilters.consignatario : current.consignatario;
+        const activeConsignatarios =
+          customFilters?.consignatarios !== undefined ? customFilters.consignatarios : current.consignatarios;
         const activeTipo = customFilters?.tipo !== undefined ? customFilters.tipo : current.tipo;
         const activeEstado = customFilters?.estado !== undefined ? customFilters.estado : current.estado;
         const activeFechaTipo = customFilters?.fechaTipo !== undefined ? customFilters.fechaTipo : current.fechaTipo;
@@ -297,7 +322,8 @@ export default function WarehousePage() {
             filters: {
               wr: activeWr,
               tracking: activeTracking,
-              consignatario: activeConsignatario,
+              consignatario: activeConsignatarios.length === 1 ? activeConsignatarios[0] : '',
+              consignatarios: activeConsignatarios,
               tipo: activeTipo,
               estado: activeEstado,
               fechaTipo: activeFechaTipo,
@@ -326,7 +352,7 @@ export default function WarehousePage() {
         const hasFilters = Boolean(
           activeWr.trim() ||
             activeTracking.trim() ||
-            activeConsignatario.trim() ||
+            activeConsignatarios.length > 0 ||
             activeTipo.trim() ||
             activeEstado.trim() ||
             activeFechaDesde.trim() ||
@@ -365,7 +391,7 @@ export default function WarehousePage() {
     const hasRestoredFilters = Boolean(
       cur.wr.trim() ||
         cur.tracking.trim() ||
-        cur.consignatario.trim() ||
+        cur.consignatarios.length > 0 ||
         cur.tipo.trim() ||
         cur.estado.trim() ||
         cur.fechaDesde.trim() ||
@@ -417,16 +443,16 @@ export default function WarehousePage() {
     }
 
     // Los campos de texto (# Warehouse y # Tracking) solo buscan al pulsar Enter o el botón de lupa/BUSCAR.
-    // Los selectores (Consignatario, Tipo, Estado, Fechas, Peso) y la paginación sí recargan automáticamente.
+    // Los selectores (Consignatarios, Tipo, Estado, Fechas, Peso) y la paginación sí recargan automáticamente.
     const dropdownTimer = setTimeout(() => {
       fetchPaquetes(user.email, currentPage);
-    }, 200);
+    }, 300);
 
     return () => clearTimeout(dropdownTimer);
   }, [
     user?.email,
     currentPage,
-    filterConsignatario,
+    filterConsignatarios,
     filterTipo,
     filterEstado,
     filterFechaTipo,
@@ -558,7 +584,7 @@ export default function WarehousePage() {
     let count = 0;
     if (appliedWr.trim()) count++;
     if (appliedTracking.trim()) count++;
-    if (filterConsignatario.trim()) count++;
+    if (filterConsignatarios.length > 0) count++;
     if (filterTipo.trim()) count++;
     if (filterEstado.trim()) count++;
     if (filterFechaDesde.trim() || filterFechaHasta.trim()) count++;
@@ -568,7 +594,7 @@ export default function WarehousePage() {
   }, [
     appliedWr,
     appliedTracking,
-    filterConsignatario,
+    filterConsignatarios,
     filterTipo,
     filterEstado,
     filterFechaDesde,
@@ -618,13 +644,60 @@ export default function WarehousePage() {
     }
   };
 
-  const handleSelectConsignatario = (nombre: string) => {
-    const next = nombre.trim();
-    if (next === filterConsignatario) return;
+  const handleToggleConsignatario = (nombre: string) => {
+    const clean = nombre.trim();
+    if (!clean) return;
+    const exists = filterConsignatarios.includes(clean);
+    if (!exists && filterConsignatarios.length >= 50) {
+      showToast('error', 'Puedes filtrar hasta 50 consignatarios a la vez.');
+      return;
+    }
+    const next = exists
+      ? filterConsignatarios.filter((item) => item !== clean)
+      : [...filterConsignatarios, clean];
     if (user?.email) {
       setIsSearching(true);
     }
-    setFilterConsignatario(next);
+    setFilterConsignatarios(next);
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    }
+  };
+
+  const handleAddConsignatario = (nombre: string) => {
+    const clean = nombre.trim();
+    if (!clean || filterConsignatarios.includes(clean)) return;
+    if (filterConsignatarios.length >= 50) {
+      showToast('error', 'Puedes filtrar hasta 50 consignatarios a la vez.');
+      return;
+    }
+    if (user?.email) {
+      setIsSearching(true);
+    }
+    setFilterConsignatarios((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    }
+  };
+
+  const handleRemoveConsignatario = (nombre: string) => {
+    const clean = nombre.trim();
+    if (!clean || !filterConsignatarios.includes(clean)) return;
+    if (user?.email) {
+      setIsSearching(true);
+    }
+    setFilterConsignatarios((prev) => prev.filter((item) => item !== clean));
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    }
+  };
+
+  const handleClearConsignatarios = () => {
+    if (filterConsignatarios.length === 0) return;
+    if (user?.email) {
+      setIsSearching(true);
+    }
+    setFilterConsignatarios([]);
     if (currentPage !== 1) {
       setCurrentPage(1);
     }
@@ -635,7 +708,7 @@ export default function WarehousePage() {
     setFilterTracking('');
     setAppliedWr('');
     setAppliedTracking('');
-    setFilterConsignatario('');
+    setFilterConsignatarios([]);
     setConsignatarioSearchTerm('');
     setIsConsignatarioFilterOpen(false);
     setFilterTipo('');
@@ -652,7 +725,7 @@ export default function WarehousePage() {
       ...latestFiltersRef.current,
       wr: '',
       tracking: '',
-      consignatario: '',
+      consignatarios: [],
       tipo: '',
       estado: '',
       fechaTipo: 'creado_en',
@@ -670,7 +743,7 @@ export default function WarehousePage() {
     fetchPaquetes(user?.email, 1, {
       wr: '',
       tracking: '',
-      consignatario: '',
+      consignatarios: [],
       tipo: '',
       estado: '',
       fechaTipo: 'creado_en',
@@ -699,7 +772,8 @@ export default function WarehousePage() {
       fetchPaquetes(user?.email, 1, { wr: nextWr, tracking: nextTracking });
     }
 
-    const queryTerms = [nextWr, nextTracking, filterConsignatario].filter(Boolean).join(' | ');
+    const consignatariosLabel = filterConsignatarios.join(', ');
+    const queryTerms = [nextWr, nextTracking, consignatariosLabel].filter(Boolean).join(' | ');
     if (queryTerms || filterEstado || filterTipo) {
       trackPortalEvent({
         usuario_email: user?.email,
@@ -707,7 +781,8 @@ export default function WarehousePage() {
         detalles: {
           wr: nextWr || undefined,
           tracking: nextTracking || undefined,
-          consignatario: filterConsignatario.trim() || undefined,
+          consignatario: filterConsignatarios.length === 1 ? filterConsignatarios[0] : undefined,
+          consignatarios: filterConsignatarios.length > 0 ? filterConsignatarios : undefined,
           estado: filterEstado.trim() || undefined,
           query: queryTerms,
         },
@@ -748,9 +823,11 @@ export default function WarehousePage() {
         appliedTracking={appliedTracking}
         handleClearWr={handleClearWr}
         handleClearTracking={handleClearTracking}
-        filterConsignatario={filterConsignatario}
-        setFilterConsignatario={setFilterConsignatario}
-        onSelectConsignatario={handleSelectConsignatario}
+        filterConsignatarios={filterConsignatarios}
+        onToggleConsignatario={handleToggleConsignatario}
+        onAddConsignatario={handleAddConsignatario}
+        onRemoveConsignatario={handleRemoveConsignatario}
+        onClearConsignatarios={handleClearConsignatarios}
         filterTipo={filterTipo}
         setFilterTipo={setFilterTipo}
         filterEstado={filterEstado}

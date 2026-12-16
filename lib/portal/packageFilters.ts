@@ -6,10 +6,13 @@ import {
   type PackageSortBy,
 } from './packageQueryOptions';
 
+export const MAX_CONSIGNATARIOS_FILTER = 50;
+
 export interface PackageQueryFilters {
   wr?: string;
   tracking?: string;
   consignatario?: string;
+  consignatarios?: string[];
   tipo?: string;
   estado?: string;
   fechaTipo?: string;
@@ -18,6 +21,39 @@ export interface PackageQueryFilters {
   pesoMin?: string | number;
   pesoMax?: string | number;
   sortBy?: PackageSortBy | string;
+}
+
+/**
+ * Normaliza y deduplica la lista de consignatarios (soporta array nuevo y string legado),
+ * aplicando un tope seguro de 50 valores por consulta.
+ */
+export function normalizeConsignatariosFilter(
+  consignatarios?: unknown,
+  singleConsignatario?: unknown
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushClean = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const clean = raw.trim();
+    if (!clean || seen.has(clean)) return;
+    if (result.length >= MAX_CONSIGNATARIOS_FILTER) return;
+    seen.add(clean);
+    result.push(clean);
+  };
+
+  if (Array.isArray(consignatarios)) {
+    for (const item of consignatarios) {
+      pushClean(item);
+    }
+  }
+
+  if (result.length === 0 && typeof singleConsignatario === 'string') {
+    pushClean(singleConsignatario);
+  }
+
+  return result;
 }
 
 /**
@@ -35,6 +71,7 @@ export function applyPackageQueryFilters(
     wr = '',
     tracking = '',
     consignatario = '',
+    consignatarios,
     tipo = '',
     estado = '',
     fechaTipo = 'creado_en',
@@ -50,8 +87,11 @@ export function applyPackageQueryFilters(
   if (tracking && typeof tracking === 'string' && tracking.trim()) {
     q = q.ilike('tracking', `%${tracking.trim()}%`);
   }
-  if (consignatario && typeof consignatario === 'string' && consignatario.trim()) {
-    q = q.eq('nombre_consignatario', consignatario.trim());
+  const normalizedConsignatarios = normalizeConsignatariosFilter(consignatarios, consignatario);
+  if (normalizedConsignatarios.length === 1) {
+    q = q.eq('nombre_consignatario', normalizedConsignatarios[0]);
+  } else if (normalizedConsignatarios.length > 1) {
+    q = q.in('nombre_consignatario', normalizedConsignatarios);
   }
   if (tipo && typeof tipo === 'string' && tipo.trim()) {
     q = q.eq('tipo_empaque', tipo.trim());
