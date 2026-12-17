@@ -446,7 +446,7 @@ export default function WarehousePage() {
     // Los selectores (Consignatarios, Tipo, Estado, Fechas, Peso) y la paginación sí recargan automáticamente.
     const dropdownTimer = setTimeout(() => {
       fetchPaquetes(user.email, currentPage);
-    }, 300);
+    }, 200);
 
     return () => clearTimeout(dropdownTimer);
   }, [

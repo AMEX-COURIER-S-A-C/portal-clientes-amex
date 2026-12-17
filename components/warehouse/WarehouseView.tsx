@@ -184,6 +184,7 @@ export default function WarehouseView({
   const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
   const tableScrollRef = React.useRef<HTMLDivElement | null>(null);
   const consignatarioInputRef = React.useRef<HTMLInputElement | null>(null);
+  const selectedOptionsMetaRef = React.useRef<Map<string, any>>(new Map());
   const [isEditingConsignatario, setIsEditingConsignatario] = React.useState(false);
   const [mobileScrollNonce, setMobileScrollNonce] = React.useState(0);
   const [hasTableHorizontalOverflow, setHasTableHorizontalOverflow] = React.useState(false);
@@ -240,29 +241,51 @@ export default function WarehouseView({
       ? filterConsignatarios[0]
       : `${selectedConsignatariosCount} consignatarios`;
 
-  const toggleConsignatarioFromUi = (nombre: string) => {
-    const cleanName = nombre.trim();
-    if (!cleanName) return;
-    onToggleConsignatario(cleanName);
-    setIsEditingConsignatario(true);
-    if (!isMobileViewport()) {
-      consignatarioInputRef.current?.focus();
+  React.useEffect(() => {
+    for (const item of consignatarioOptions) {
+      if (item?.nombre && selectedConsignatariosSet.has(item.nombre)) {
+        selectedOptionsMetaRef.current.set(item.nombre, item);
+      }
     }
-  };
+  }, [consignatarioOptions, selectedConsignatariosSet]);
 
-  const addConsignatarioFromEnter = (nombre: string) => {
-    const cleanName = nombre.trim();
-    if (!cleanName) return;
-    onAddConsignatario(cleanName);
-    setConsignatarioSearchTerm('');
-    setIsEditingConsignatario(true);
-    if (!isMobileViewport()) {
-      consignatarioInputRef.current?.focus();
+  const displayedConsignatarioOptions = React.useMemo(() => {
+    const hasSearch = Boolean(consignatarioSearchTerm.trim());
+    if (hasSearch || filterConsignatarios.length === 0) {
+      return consignatarioOptions;
     }
-  };
 
-  const clearAllConsignatariosFromUi = () => {
-    onClearConsignatarios();
+    const byName = new Map<string, any>();
+    for (const item of consignatarioOptions) {
+      if (item?.nombre) byName.set(item.nombre, item);
+    }
+
+    const pinnedSelected = filterConsignatarios.map((nombre) => {
+      const fromLive = byName.get(nombre);
+      if (fromLive) return fromLive;
+      const fromCache = selectedOptionsMetaRef.current.get(nombre);
+      if (fromCache) return fromCache;
+      return { id: `selected:${nombre}`, nombre, _selectedFallback: true };
+    });
+
+    if (isLoadingConsignatarioOptions) {
+      return pinnedSelected;
+    }
+
+    const unselected = consignatarioOptions.filter(
+      (item) => item?.nombre && !selectedConsignatariosSet.has(item.nombre)
+    );
+
+    return [...pinnedSelected, ...unselected];
+  }, [
+    consignatarioOptions,
+    consignatarioSearchTerm,
+    filterConsignatarios,
+    isLoadingConsignatarioOptions,
+    selectedConsignatariosSet,
+  ]);
+
+  const closeConsignatarioDropdown = () => {
     setConsignatarioSearchTerm('');
     setIsEditingConsignatario(false);
     setIsConsignatarioFilterOpen(false);
@@ -270,6 +293,32 @@ export default function WarehouseView({
     if (isMobileViewport()) {
       dismissMobileKeyboard();
     }
+  };
+
+  const toggleConsignatarioFromUi = (itemOrName: string | { nombre?: string }) => {
+    const cleanName = (typeof itemOrName === 'string' ? itemOrName : itemOrName?.nombre || '').trim();
+    if (!cleanName) return;
+    if (typeof itemOrName === 'object' && itemOrName && !('_selectedFallback' in itemOrName)) {
+      selectedOptionsMetaRef.current.set(cleanName, itemOrName);
+    }
+    onToggleConsignatario(cleanName);
+    closeConsignatarioDropdown();
+  };
+
+  const addConsignatarioFromEnter = (nombre: string) => {
+    const cleanName = nombre.trim();
+    if (!cleanName) return;
+    const matchedItem = consignatarioOptions.find((item) => item?.nombre === cleanName);
+    if (matchedItem) {
+      selectedOptionsMetaRef.current.set(cleanName, matchedItem);
+    }
+    onAddConsignatario(cleanName);
+    closeConsignatarioDropdown();
+  };
+
+  const clearAllConsignatariosFromUi = () => {
+    onClearConsignatarios();
+    closeConsignatarioDropdown();
   };
 
   const displayedConsignatarioValue = isEditingConsignatario
@@ -886,97 +935,124 @@ export default function WarehouseView({
                     )}
                   </div>
 
-                  {isLoadingConsignatarioOptions ? (
+                  {isLoadingConsignatarioOptions &&
+                  (Boolean(consignatarioSearchTerm.trim()) || displayedConsignatarioOptions.length === 0) ? (
                     <div style={{ padding: '18px 12px', textAlign: 'center', fontSize: '12px', color: '#64748b' }}>
                       Cargando consignatarios...
                     </div>
-                  ) : consignatarioOptions.length === 0 ? (
+                  ) : displayedConsignatarioOptions.length === 0 ? (
                     <div style={{ padding: '18px 12px', textAlign: 'center', fontSize: '12px', color: '#64748b' }}>
                       No se encontraron consignatarios con ese nombre.
                     </div>
                   ) : (
-                    consignatarioOptions.map((item) => {
-                      const isSelected = selectedConsignatariosSet.has(item.nombre);
-                      return (
-                        <div
-                          key={item.id || item.nombre}
-                          role="option"
-                          aria-selected={isSelected}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => toggleConsignatarioFromUi(item.nombre)}
-                          style={{
-                            padding: '9px 12px',
-                            borderBottom: '1px solid #f8fafc',
-                            cursor: 'pointer',
-                            backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                            transition: 'background-color 0.1s ease',
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: '10px',
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!isSelected) e.currentTarget.style.backgroundColor = '#f1f5f9';
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!isSelected) e.currentTarget.style.backgroundColor = '#ffffff';
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
+                    <>
+                      {displayedConsignatarioOptions.map((item) => {
+                        const isSelected = selectedConsignatariosSet.has(item.nombre);
+                        const isFallbackMeta = Boolean(item._selectedFallback);
+                        return (
+                          <div
+                            key={item.id || item.nombre}
+                            role="option"
+                            aria-selected={isSelected}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => toggleConsignatarioFromUi(item)}
                             style={{
-                              width: '16px',
-                              height: '16px',
-                              minWidth: '16px',
-                              marginTop: '1px',
-                              borderRadius: '4px',
-                              border: isSelected ? '1.5px solid #2563eb' : '1.5px solid #cbd5e1',
-                              backgroundColor: isSelected ? '#2563eb' : '#ffffff',
-                              color: '#ffffff',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              transition: 'background-color 0.12s ease, border-color 0.12s ease',
+                              padding: '9px 12px',
+                              borderBottom: '1px solid #f8fafc',
+                              cursor: 'pointer',
+                              backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
+                              transition: 'background-color 0.1s ease',
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: '10px',
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!isSelected) e.currentTarget.style.backgroundColor = '#f1f5f9';
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!isSelected) e.currentTarget.style.backgroundColor = '#ffffff';
                             }}
                           >
-                            {isSelected && <Check style={{ width: '11px', height: '11px' }} strokeWidth={3} />}
-                          </span>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                              <span
-                                style={{
-                                  fontSize: '12px',
-                                  fontWeight: 700,
-                                  color: isSelected ? '#1e3a8a' : '#0f172a',
-                                  wordBreak: 'break-word',
-                                }}
-                              >
-                                {item.nombre}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  color: '#0369a1',
-                                  backgroundColor: '#e0f2fe',
-                                  padding: '2px 7px',
-                                  borderRadius: '999px',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {formatCount(Number(item.total_paquetes || 0))} paq.
-                              </span>
-                            </div>
-                            <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '3px', display: 'flex', gap: '8px' }}>
-                              <span>Recibidos: {formatCount(item.recibidos || 0)}</span>
-                              <span>•</span>
-                              <span>Enviados: {formatCount(item.enviados || 0)}</span>
-                              <span>•</span>
-                              <span>Entregados: {formatCount(item.entregados || 0)}</span>
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: '16px',
+                                height: '16px',
+                                minWidth: '16px',
+                                marginTop: '1px',
+                                borderRadius: '4px',
+                                border: isSelected ? '1.5px solid #2563eb' : '1.5px solid #cbd5e1',
+                                backgroundColor: isSelected ? '#2563eb' : '#ffffff',
+                                color: '#ffffff',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                transition: 'background-color 0.12s ease, border-color 0.12s ease',
+                              }}
+                            >
+                              {isSelected && <Check style={{ width: '11px', height: '11px' }} strokeWidth={3} />}
+                            </span>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                <span
+                                  style={{
+                                    fontSize: '12px',
+                                    fontWeight: 700,
+                                    color: isSelected ? '#1e3a8a' : '#0f172a',
+                                    wordBreak: 'break-word',
+                                  }}
+                                >
+                                  {item.nombre}
+                                </span>
+                                {isFallbackMeta ? (
+                                  <span
+                                    style={{
+                                      fontSize: '10.5px',
+                                      fontWeight: 700,
+                                      color: '#1d4ed8',
+                                      backgroundColor: '#dbeafe',
+                                      padding: '2px 7px',
+                                      borderRadius: '999px',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    Seleccionado
+                                  </span>
+                                ) : (
+                                  <span
+                                    style={{
+                                      fontSize: '11px',
+                                      fontWeight: 700,
+                                      color: '#0369a1',
+                                      backgroundColor: '#e0f2fe',
+                                      padding: '2px 7px',
+                                      borderRadius: '999px',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {formatCount(Number(item.total_paquetes || 0))} paq.
+                                  </span>
+                                )}
+                              </div>
+                              {!isFallbackMeta && (
+                                <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '3px', display: 'flex', gap: '8px' }}>
+                                  <span>Recibidos: {formatCount(item.recibidos || 0)}</span>
+                                  <span>•</span>
+                                  <span>Enviados: {formatCount(item.enviados || 0)}</span>
+                                  <span>•</span>
+                                  <span>Entregados: {formatCount(item.entregados || 0)}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
+                        );
+                      })}
+                      {isLoadingConsignatarioOptions && (
+                        <div style={{ padding: '12px', textAlign: 'center', fontSize: '11.5px', color: '#64748b' }}>
+                          Cargando catálogo...
                         </div>
-                      );
-                    })
+                      )}
+                    </>
                   )}
                 </div>
               </div>
