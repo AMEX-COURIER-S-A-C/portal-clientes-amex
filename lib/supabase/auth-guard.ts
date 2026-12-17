@@ -157,6 +157,16 @@ export async function requireAuthSession(
       .ilike('email', email)
       .maybeSingle();
 
+    if (clientRow && clientRow.activo === false) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: 'Tu cuenta de cliente ha sido desactivada por administración. Contacta con AMEX Courier.' },
+          { status: 403 }
+        ),
+      };
+    }
+
     canAccessRotulos = Boolean(
       clientRow && clientRow.activo !== false && clientRow.acceso_rotulos === true
     );

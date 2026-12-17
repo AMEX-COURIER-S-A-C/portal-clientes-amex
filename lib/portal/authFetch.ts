@@ -29,6 +29,7 @@ export async function authFetch(
 
   return fetch(input, {
     ...init,
+    cache: init?.cache ?? 'no-store',
     headers,
   });
 }

@@ -6,6 +6,14 @@ import { supabasePortal } from '@/lib/supabase/portal-client';
 import { authFetch } from '@/lib/portal/authFetch';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import {
+  clearPortalTabSessionState,
+  getClientBuildId,
+  isUserBusyEditingInDom,
+  readLastReloadAttempt,
+  shouldTriggerVersionReload,
+  writeLastReloadAttempt,
+} from '@/lib/portal/liveReloadGuard';
+import {
   extractInternalUsername,
   getStaticRoleFromEmail,
   isInternalStaffEmail,
@@ -81,13 +89,42 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   const [rotulosPendingBadge, setRotulosPendingBadge] = useState<number>(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [pendingReloadBuildId, setPendingReloadBuildId] = useState<string | null>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const lastRevalidateAtRef = useRef<number>(0);
+  const revalidateInFlightRef = useRef<boolean>(false);
+  const pathnameRef = useRef<string | null>(pathname);
   const { toast, showToast, clearToast } = useToastNotice();
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   const staticRole = getStaticRoleFromEmail(user?.email);
   const role: PortalRole = verifiedRole ?? staticRole;
   const isSuperadmin = role === 'superadmin' && isSuperadminEmail(user?.email);
   const isInternalStaff = role === 'interno';
+
+  const handleServerBuildId = useCallback((serverBuildId: unknown) => {
+    if (typeof serverBuildId !== 'string' || !serverBuildId.trim()) return;
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    const shouldReload = shouldTriggerVersionReload({
+      localBuildId: getClientBuildId(),
+      serverBuildId,
+      isOnline,
+      lastAttempt: readLastReloadAttempt(),
+    });
+    if (!shouldReload) return;
+
+    if (typeof document !== 'undefined' && !isUserBusyEditingInDom(document, pathnameRef.current)) {
+      writeLastReloadAttempt(serverBuildId);
+      window.location.reload();
+      return;
+    }
+
+    // Usuario ocupado en modal o formulario: postergar recarga silenciosamente hasta que termine
+    setPendingReloadBuildId((prev) => (prev === serverBuildId ? prev : serverBuildId));
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.add('amex-client-portal');
@@ -170,6 +207,16 @@ export default function PortalShell({ children }: { children: React.ReactNode })
 
       if (superPerms) {
         setVerifiedRole('superadmin');
+        try {
+          const verRes = await fetch('/api/version', { cache: 'no-store' });
+          if (verRes.ok && isMounted) {
+            const verJson = await verRes.json().catch(() => null);
+            handleServerBuildId(verJson?.buildId);
+          }
+        } catch {
+          // Ignorar error transitorio al verificar versión
+        }
+        lastRevalidateAtRef.current = Date.now();
         return true;
       }
 
@@ -177,6 +224,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         const res = await authFetch('/api/auth/perfil');
         if (!isMounted) return false;
         if (res.status === 401 || res.status === 403) {
+          clearPortalTabSessionState();
           await supabasePortal.auth.signOut();
           setUser(null);
           setIsAuthChecking(true);
@@ -204,6 +252,8 @@ export default function PortalShell({ children }: { children: React.ReactNode })
             );
             setDisplayName(json.nombre_completo || sessionUser?.user_metadata?.nombre_completo || null);
             setStaffCargo(json.cargo || null);
+            handleServerBuildId(json.buildId);
+            lastRevalidateAtRef.current = Date.now();
           }
         }
       } catch {
@@ -251,7 +301,168 @@ export default function PortalShell({ children }: { children: React.ReactNode })
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, handleServerBuildId]);
+
+  // Revalidación silenciosa en vivo de permisos, cuenta activa y versión de despliegue
+  const revalidateLiveSession = useCallback(
+    async (minIntervalMs = 15_000) => {
+      if (isAuthChecking || !user?.email) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (revalidateInFlightRef.current) return;
+
+      const now = Date.now();
+      if (now - lastRevalidateAtRef.current < minIntervalMs) return;
+
+      revalidateInFlightRef.current = true;
+      lastRevalidateAtRef.current = now;
+
+      try {
+        if (isSuperadminEmail(user.email)) {
+          const verRes = await fetch('/api/version', { cache: 'no-store' });
+          if (verRes.ok) {
+            const verJson = await verRes.json().catch(() => null);
+            handleServerBuildId(verJson?.buildId);
+          }
+          return;
+        }
+
+        const res = await authFetch('/api/auth/perfil');
+        if (res.status === 401 || res.status === 403) {
+          clearPortalTabSessionState();
+          await supabasePortal.auth.signOut();
+          setUser(null);
+          setIsAuthChecking(true);
+          router.replace('/login');
+          return;
+        }
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          if (json?.ok) {
+            setVerifiedRole(json.role);
+            setCanExportExcel(Boolean(json.canExportExcel));
+            setCanAccessRotulos(Boolean(json.canAccessRotulos));
+            if (json.rotulos_perfil) {
+              setRotulosPerfil(json.rotulos_perfil);
+            }
+            if (json.rotulos_permisos && typeof json.rotulos_permisos === 'object') {
+              setRotulosPermissions({
+                puedePreparar: Boolean(json.rotulos_permisos.puedePreparar),
+                puedeEmbalar: Boolean(json.rotulos_permisos.puedeEmbalar),
+                puedeDespachar: Boolean(json.rotulos_permisos.puedeDespachar),
+              });
+            }
+            setStaffUsername(
+              json.username ||
+                (isInternalStaffEmail(user.email) ? extractInternalUsername(user.email) : null) ||
+                null
+            );
+            if (json.nombre_completo) {
+              setDisplayName(json.nombre_completo);
+            }
+            setStaffCargo(json.cargo ?? null);
+            handleServerBuildId(json.buildId);
+          }
+        }
+      } catch {
+        // Error transitorio de red: no interrumpir sesión
+      } finally {
+        revalidateInFlightRef.current = false;
+      }
+    },
+    [isAuthChecking, user?.email, router, handleServerBuildId]
+  );
+
+  // 1) Revalidar al cambiar de módulo/ruta
+  useEffect(() => {
+    if (isAuthChecking || !user?.email) return;
+    void revalidateLiveSession(10_000);
+  }, [pathname, isAuthChecking, user?.email, revalidateLiveSession]);
+
+  // 2) Revalidar al volver a la pestaña, recuperar foco/conexión y cada 2 minutos visible
+  useEffect(() => {
+    if (isAuthChecking || !user?.email) return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void revalidateLiveSession(15_000);
+      }
+    };
+    const handleFocus = () => {
+      void revalidateLiveSession(15_000);
+    };
+    const handleOnline = () => {
+      void revalidateLiveSession(5_000);
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void revalidateLiveSession(110_000);
+      }
+    }, 120_000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [isAuthChecking, user?.email, revalidateLiveSession]);
+
+  // 3) Si hay una recarga pendiente por nueva versión, ejecutarla silenciosamente apenas termine el modal/formulario
+  useEffect(() => {
+    if (!pendingReloadBuildId) return;
+    if (typeof document === 'undefined') return;
+
+    let settleTimer: number | null = null;
+
+    const scheduleCheck = () => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+      if (isUserBusyEditingInDom(document, pathnameRef.current)) return;
+
+      // Espera breve de 1.5s para asegurar que cualquier guardado/toast termine limpio antes de recargar
+      settleTimer = window.setTimeout(() => {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (isUserBusyEditingInDom(document, pathnameRef.current)) return;
+        const canReload = shouldTriggerVersionReload({
+          localBuildId: getClientBuildId(),
+          serverBuildId: pendingReloadBuildId,
+          isOnline: true,
+          lastAttempt: readLastReloadAttempt(),
+        });
+        if (canReload) {
+          writeLastReloadAttempt(pendingReloadBuildId);
+          window.location.reload();
+        } else {
+          setPendingReloadBuildId(null);
+        }
+      }, 1500);
+    };
+
+    scheduleCheck();
+
+    const observer = new MutationObserver(scheduleCheck);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open', 'aria-modal'],
+    });
+    document.addEventListener('focusout', scheduleCheck, true);
+
+    return () => {
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      observer.disconnect();
+      document.removeEventListener('focusout', scheduleCheck, true);
+    };
+  }, [pendingReloadBuildId, pathname]);
 
   useEffect(() => {
     if (isAuthChecking || !user) return;
@@ -295,6 +506,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   }, [isAuthChecking, user, isSuperadmin, isInternalStaff, canAccessRotulos, rotulosPermissions, pathname]);
 
   const handleLogout = useCallback(async () => {
+    clearPortalTabSessionState();
     await supabasePortal.auth.signOut();
     router.push('/login');
   }, [router]);

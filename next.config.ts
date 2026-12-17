@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
+const APP_BUILD_ID =
+  process.env.VERCEL_DEPLOYMENT_ID ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  process.env.NEXT_PUBLIC_APP_BUILD_ID ||
+  (process.env.NODE_ENV === "production" ? `build-${Date.now()}` : "dev-local");
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_BUILD_ID: APP_BUILD_ID,
+  },
   images: {
     remotePatterns: [
       {
