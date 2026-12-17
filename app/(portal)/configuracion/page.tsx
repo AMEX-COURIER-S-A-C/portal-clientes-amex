@@ -34,6 +34,7 @@ export default function ConfiguracionPage() {
   const [newClientEmail, setNewClientEmail] = useState('');
   const [newClientKeywordsList, setNewClientKeywordsList] = useState<string[]>([]);
   const [newClientGroupKeywordsList, setNewClientGroupKeywordsList] = useState<string[]>([]);
+  const [newClientAccesoRotulos, setNewClientAccesoRotulos] = useState(false);
   const [isCreatingClient, setIsCreatingClient] = useState(false);
   const [createClientSuccess, setCreateClientSuccess] = useState<string | null>(null);
   const [createClientError, setCreateClientError] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export default function ConfiguracionPage() {
   const [clientToDeactivate, setClientToDeactivate] = useState<ClientePortalItem | null>(null);
   const [clientToReset, setClientToReset] = useState<ClientePortalItem | null>(null);
   const [isTogglingActiveId, setIsTogglingActiveId] = useState<string | null>(null);
+  const [isTogglingRotulosId, setIsTogglingRotulosId] = useState<string | null>(null);
   const [openKeywordsClientId, setOpenKeywordsClientId] = useState<string | null>(null);
   const [keywordsPopoverStyle, setKeywordsPopoverStyle] = useState<KeywordsPopoverStyle | null>(null);
   const keywordsPopoverRef = useRef<HTMLDivElement>(null);
@@ -161,6 +163,7 @@ export default function ConfiguracionPage() {
     setNewClientEmail('');
     setNewClientKeywordsList([]);
     setNewClientGroupKeywordsList([]);
+    setNewClientAccesoRotulos(false);
     setCreateClientSuccess(null);
     setCreateClientError(null);
     setIsTibDropdownOpen(false);
@@ -302,6 +305,7 @@ export default function ConfiguracionPage() {
           email: newClientEmail,
           alias_palabras_clave: exactKeywordsToSubmit,
           palabras_clave_grupo: groupKeywordsToSubmit,
+          acceso_rotulos: newClientAccesoRotulos,
         }),
       });
 
@@ -321,6 +325,7 @@ export default function ConfiguracionPage() {
       setNewClientEmail('');
       setNewClientKeywordsList([]);
       setNewClientGroupKeywordsList([]);
+      setNewClientAccesoRotulos(false);
       setIsTibDropdownOpen(false);
 
       fetchClientsList();
@@ -397,6 +402,36 @@ export default function ConfiguracionPage() {
       setTimeout(() => setResendNotice(null), 6000);
     } finally {
       setIsTogglingActiveId(null);
+    }
+  };
+
+  const handleToggleClientRotulos = async (clientId: string, targetEnabled: boolean) => {
+    setIsTogglingRotulosId(clientId);
+    try {
+      const res = await authFetch('/api/toggle-rotulos-cliente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: clientId, acceso_rotulos: targetEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Error al actualizar acceso a Rótulos y Boletas');
+      }
+
+      setClientsList((prev) =>
+        prev.map((c) => (c.id === clientId ? { ...c, acceso_rotulos: targetEnabled } : c))
+      );
+      const msg =
+        data.message ||
+        (targetEnabled
+          ? 'Módulo Rótulos y Boletas habilitado para el cliente.'
+          : 'Módulo Rótulos y Boletas ocultado para el cliente.');
+      showToast('success', msg);
+    } catch (err: any) {
+      const msg = err.message || 'Error al cambiar permiso de Rótulos y Boletas';
+      showToast('error', msg);
+    } finally {
+      setIsTogglingRotulosId(null);
     }
   };
 
@@ -548,6 +583,7 @@ export default function ConfiguracionPage() {
         setResendNotice={setResendNotice}
         resendingEmail={resendingEmail}
         isTogglingActiveId={isTogglingActiveId}
+        isTogglingRotulosId={isTogglingRotulosId}
         openKeywordsClientId={openKeywordsClientId}
         tibCatalogSearch={tibCatalogSearch}
         setTibCatalogSearch={setTibCatalogSearch}
@@ -569,6 +605,7 @@ export default function ConfiguracionPage() {
         onToggleKeywordsPopover={handleToggleKeywordsPopover}
         onRequestResetPassword={(c) => setClientToReset(c)}
         onToggleClientActive={handleToggleClientActive}
+        onToggleClientRotulos={handleToggleClientRotulos}
         onRequestDeactivateClient={(c) => setClientToDeactivate(c)}
         onAssignTibClientToPortal={handleAssignTibClientToPortal}
       />
@@ -584,6 +621,8 @@ export default function ConfiguracionPage() {
         setNewClientKeywordsList={setNewClientKeywordsList}
         newClientGroupKeywordsList={newClientGroupKeywordsList}
         setNewClientGroupKeywordsList={setNewClientGroupKeywordsList}
+        newClientAccesoRotulos={newClientAccesoRotulos}
+        setNewClientAccesoRotulos={setNewClientAccesoRotulos}
         isCreatingClient={isCreatingClient}
         createClientSuccess={createClientSuccess}
         createClientError={createClientError}

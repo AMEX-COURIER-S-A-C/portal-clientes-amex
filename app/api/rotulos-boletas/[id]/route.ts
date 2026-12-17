@@ -48,9 +48,19 @@ async function loadAuthorizedSolicitud(
     };
   }
 
+  if (auth.role === 'interno' && !auth.canAccessRotulos) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'No tienes acceso habilitado al módulo Rótulos y Boletas.' },
+        { status: 403 }
+      ),
+    };
+  }
+
   if (auth.role === 'cliente') {
     const cliente = await resolveClientePortalByEmail(auth.portalAdmin, auth.email);
-    if (!cliente || !cliente.activo || solicitud.cliente_id !== cliente.id) {
+    if (!cliente || !cliente.activo || !cliente.acceso_rotulos || solicitud.cliente_id !== cliente.id) {
       return {
         ok: false,
         response: NextResponse.json({ error: 'No tienes acceso a este aviso.' }, { status: 403 }),

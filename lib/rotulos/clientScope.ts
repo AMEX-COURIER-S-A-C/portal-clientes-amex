@@ -11,6 +11,7 @@ export interface PortalClienteRecord {
   nombre_completo: string;
   email: string;
   activo: boolean;
+  acceso_rotulos: boolean;
 }
 
 export async function resolveClientePortalByEmail(
@@ -22,7 +23,7 @@ export async function resolveClientePortalByEmail(
 
   const { data, error } = await portalAdmin
     .from('clientes_portal')
-    .select('id, nombre_completo, email, activo')
+    .select('id, nombre_completo, email, activo, acceso_rotulos')
     .ilike('email', cleanEmail)
     .maybeSingle();
 
@@ -32,6 +33,7 @@ export async function resolveClientePortalByEmail(
     nombre_completo: data.nombre_completo,
     email: data.email,
     activo: data.activo !== false,
+    acceso_rotulos: data.acceso_rotulos === true,
   };
 }
 

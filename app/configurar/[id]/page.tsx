@@ -50,6 +50,7 @@ export default function ConfigurarClientePage() {
   const [nombreCompleto, setNombreCompleto] = useState('');
   const [email, setEmail] = useState('');
   const [activo, setActivo] = useState(true);
+  const [accesoRotulos, setAccesoRotulos] = useState(false);
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState('');
   const [groupKeywords, setGroupKeywords] = useState<string[]>([]);
@@ -170,6 +171,7 @@ export default function ConfigurarClientePage() {
       setNombreCompleto(c.nombre_completo || '');
       setEmail(c.email || '');
       setActivo(c.activo !== false);
+      setAccesoRotulos(c.acceso_rotulos === true);
       setKeywords(Array.isArray(c.alias_palabras_clave) ? c.alias_palabras_clave : []);
       setGroupKeywords(Array.isArray(c.palabras_clave_grupo) ? c.palabras_clave_grupo : []);
       setPaquetesVinculados(data.paquetes_vinculados || 0);
@@ -264,6 +266,7 @@ export default function ConfigurarClientePage() {
           alias_palabras_clave: keywords,
           palabras_clave_grupo: groupKeywords,
           activo: activo,
+          acceso_rotulos: accesoRotulos,
         }),
       });
 
@@ -1090,6 +1093,72 @@ export default function ConfigurarClientePage() {
                     <span>Activar Cuenta</span>
                   </>
                 )}
+              </button>
+            </div>
+
+            {/* Control de Acceso al Módulo Rótulos y Boletas */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+              padding: '12px 16px',
+              borderRadius: '8px',
+              backgroundColor: isSuperadminEmail(email) || accesoRotulos ? '#ecfdf5' : '#f8fafc',
+              border: `1px solid ${isSuperadminEmail(email) || accesoRotulos ? '#a7f3d0' : '#cbd5e1'}`,
+            }}>
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: isSuperadminEmail(email) || accesoRotulos ? '#065f46' : '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Tag style={{ width: '15px', height: '15px', color: isSuperadminEmail(email) || accesoRotulos ? '#059669' : '#64748b' }} aria-hidden="true" />
+                  <span>
+                    {isSuperadminEmail(email)
+                      ? 'Módulo "Rótulos y Boletas" Siempre Activo (Superadmin)'
+                      : accesoRotulos
+                      ? 'Módulo "Rótulos y Boletas" Habilitado'
+                      : 'Módulo "Rótulos y Boletas" Oculto'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '11.5px', color: isSuperadminEmail(email) || accesoRotulos ? '#047857' : '#64748b', marginTop: '2px' }}>
+                  {isSuperadminEmail(email)
+                    ? 'Las cuentas de Gerencia / Superadmin siempre tienen acceso completo.'
+                    : accesoRotulos
+                    ? 'El cliente puede ver "Rótulos y Boletas" en su menú, registrar avisos de despacho y ver sus boletas.'
+                    : 'Oculto por defecto. El cliente solo verá su listado de Warehouse hasta que se habilite.'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isSuperadminEmail(email) || accesoRotulos}
+                onClick={() => { if (!isSuperadminEmail(email)) setAccesoRotulos(!accesoRotulos); }}
+                disabled={isSuperadminEmail(email)}
+                title={isSuperadminEmail(email) ? 'Las cuentas Superadmin siempre tienen acceso al módulo Rótulos y Boletas' : undefined}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '6px',
+                  border: `1px solid ${accesoRotulos ? '#cbd5e1' : '#86efac'}`,
+                  backgroundColor: isSuperadminEmail(email) ? '#f1f5f9' : accesoRotulos ? '#ffffff' : '#059669',
+                  color: isSuperadminEmail(email) ? '#64748b' : accesoRotulos ? '#475569' : '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: isSuperadminEmail(email) ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <Tag style={{ width: '12px', height: '12px' }} aria-hidden="true" />
+                <span>
+                  {isSuperadminEmail(email)
+                    ? 'Siempre Activo'
+                    : accesoRotulos
+                    ? 'Ocultar Rótulos'
+                    : 'Activar Rótulos'}
+                </span>
               </button>
             </div>
           </div>

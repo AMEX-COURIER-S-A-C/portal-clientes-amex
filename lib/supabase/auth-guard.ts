@@ -30,6 +30,7 @@ export interface AuthSessionOk {
   email: string;
   role: PortalRole;
   canExportExcel: boolean;
+  canAccessRotulos: boolean;
   rotulosPerfil: RotulosPerfil;
   rotulosPermissions: RotulosPermissions;
   internalProfile: InternalStaffProfile | null;
@@ -46,6 +47,7 @@ export type AuthSessionResult = AuthSessionOk | AuthSessionErr;
 
 export interface AuthGuardOptions {
   portalAdmin?: SupabaseClient;
+  includeClientRotulosAccess?: boolean;
 }
 
 function extractBearerToken(req: Request): string | null {
@@ -90,6 +92,7 @@ export async function requireAuthSession(
 
   let role: PortalRole = 'cliente';
   let canExportExcel = true;
+  let canAccessRotulos = false;
   let rotulosPerfil: RotulosPerfil = 'SIN_ACCESO';
   let rotulosPermissions: RotulosPermissions = {
     puedePreparar: false,
@@ -101,6 +104,7 @@ export async function requireAuthSession(
   if (isSuperadminEmail(email)) {
     role = 'superadmin';
     canExportExcel = true;
+    canAccessRotulos = true;
     rotulosPerfil = 'SUPERVISOR';
     rotulosPermissions = {
       puedePreparar: true,
@@ -132,6 +136,7 @@ export async function requireAuthSession(
       puedeDespachar: Boolean(staffRow.puede_despachar_rotulos),
     };
     rotulosPerfil = inferRotulosPerfilFromPermissions(rotulosPermissions);
+    canAccessRotulos = rotulosPerfil !== 'SIN_ACCESO';
     internalProfile = {
       id: staffRow.id,
       username: staffRow.username,
@@ -145,6 +150,16 @@ export async function requireAuthSession(
       puede_despachar_rotulos: rotulosPermissions.puedeDespachar,
       activo: Boolean(staffRow.activo),
     };
+  } else if (options?.includeClientRotulosAccess) {
+    const { data: clientRow } = await portalAdmin
+      .from('clientes_portal')
+      .select('activo, acceso_rotulos')
+      .ilike('email', email)
+      .maybeSingle();
+
+    canAccessRotulos = Boolean(
+      clientRow && clientRow.activo !== false && clientRow.acceso_rotulos === true
+    );
   }
 
   return {
@@ -153,6 +168,7 @@ export async function requireAuthSession(
     email,
     role,
     canExportExcel,
+    canAccessRotulos,
     rotulosPerfil,
     rotulosPermissions,
     internalProfile,

@@ -18,6 +18,13 @@ export async function POST(
     const auth = await requireAuthSession(req);
     if (!auth.ok) return auth.response;
 
+    if (auth.role !== 'superadmin' && !auth.canAccessRotulos) {
+      return NextResponse.json(
+        { error: 'No tienes acceso habilitado al módulo Rótulos y Boletas.' },
+        { status: 403 }
+      );
+    }
+
     const { id } = await context.params;
     const cleanId = String(id || '').trim();
     if (!cleanId) {

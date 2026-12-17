@@ -32,6 +32,8 @@ export interface AdminClientModalsProps {
   setNewClientKeywordsList: React.Dispatch<React.SetStateAction<string[]>>;
   newClientGroupKeywordsList: string[];
   setNewClientGroupKeywordsList: React.Dispatch<React.SetStateAction<string[]>>;
+  newClientAccesoRotulos: boolean;
+  setNewClientAccesoRotulos: React.Dispatch<React.SetStateAction<boolean>>;
   isCreatingClient: boolean;
   createClientSuccess: string | null;
   createClientError: string | null;
@@ -75,6 +77,8 @@ export default function AdminClientModals({
   setNewClientKeywordsList,
   newClientGroupKeywordsList,
   setNewClientGroupKeywordsList,
+  newClientAccesoRotulos,
+  setNewClientAccesoRotulos,
   isCreatingClient,
   createClientSuccess,
   createClientError,
@@ -785,6 +789,37 @@ export default function AdminClientModals({
                     </div>
                   )}
                 </div>
+
+                {/* Opción de acceso al módulo Rótulos y Boletas (oculto por defecto) */}
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '10px',
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    backgroundColor: newClientAccesoRotulos ? '#ecfdf5' : '#f8fafc',
+                    border: `1px solid ${newClientAccesoRotulos ? '#a7f3d0' : '#e2e8f0'}`,
+                    cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={newClientAccesoRotulos}
+                    disabled={isCreatingClient}
+                    onChange={(e) => setNewClientAccesoRotulos(e.target.checked)}
+                    style={{ marginTop: '2px', width: '16px', height: '16px', accentColor: '#059669', cursor: 'pointer' }}
+                  />
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span style={{ fontSize: '12.5px', fontWeight: 700, color: newClientAccesoRotulos ? '#065f46' : '#1e293b' }}>
+                      Habilitar módulo &quot;Rótulos y Boletas&quot; (Opcional)
+                    </span>
+                    <span style={{ fontSize: '11px', color: newClientAccesoRotulos ? '#047857' : '#64748b', lineHeight: 1.35 }}>
+                      Por defecto está oculto para los clientes. Márcalo solo si este cliente ya debe ver y crear avisos de despacho.
+                    </span>
+                  </span>
+                </label>
 
                 {/* Simulador de impacto en vivo */}
                 <MatchingPreviewBox

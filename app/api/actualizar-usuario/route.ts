@@ -88,6 +88,7 @@ export async function PUT(req: Request) {
       alias_palabras_clave,
       palabras_clave_grupo,
       activo,
+      acceso_rotulos,
     } = body;
 
     if (!id) {
@@ -131,8 +132,14 @@ export async function PUT(req: Request) {
 
     if (isSuperadminTarget) {
       updatePayload.activo = true;
-    } else if (activo !== undefined) {
-      updatePayload.activo = Boolean(activo);
+      updatePayload.acceso_rotulos = true;
+    } else {
+      if (activo !== undefined) {
+        updatePayload.activo = Boolean(activo);
+      }
+      if (typeof acceso_rotulos === 'boolean') {
+        updatePayload.acceso_rotulos = acceso_rotulos;
+      }
     }
 
     const { data: updatedClient, error: updateErr } = await portalAdmin

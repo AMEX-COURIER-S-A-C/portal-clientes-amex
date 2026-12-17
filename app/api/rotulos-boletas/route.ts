@@ -35,8 +35,15 @@ export async function GET(req: Request) {
     const auth = await requireAuthSession(req);
     if (!auth.ok) return auth.response;
 
-    const { role, email, portalAdmin } = auth;
+    const { role, email, portalAdmin, canAccessRotulos } = auth;
     const isStaffOrAdmin = role === 'superadmin' || role === 'interno';
+
+    if (role === 'interno' && !canAccessRotulos) {
+      return NextResponse.json(
+        { error: 'No tienes acceso habilitado al módulo Rótulos y Boletas.' },
+        { status: 403 }
+      );
+    }
 
     const { searchParams } = new URL(req.url);
     const requestedScope = searchParams.get('scope') === 'operacion' ? 'operacion' : 'cliente';
@@ -49,6 +56,12 @@ export async function GET(req: Request) {
         if (!cliente || !cliente.activo) {
           return NextResponse.json(
             { error: 'Tu cuenta de cliente no está activa o no existe en el directorio.' },
+            { status: 403 }
+          );
+        }
+        if (!cliente.acceso_rotulos) {
+          return NextResponse.json(
+            { error: 'El módulo Rótulos y Boletas no está habilitado para tu cuenta.' },
             { status: 403 }
           );
         }
@@ -222,6 +235,12 @@ export async function POST(req: Request) {
       if (!cliente || !cliente.activo) {
         return NextResponse.json(
           { error: 'Tu cuenta de cliente no está activa para crear avisos.' },
+          { status: 403 }
+        );
+      }
+      if (!cliente.acceso_rotulos) {
+        return NextResponse.json(
+          { error: 'El módulo Rótulos y Boletas no está habilitado para tu cuenta.' },
           { status: 403 }
         );
       }

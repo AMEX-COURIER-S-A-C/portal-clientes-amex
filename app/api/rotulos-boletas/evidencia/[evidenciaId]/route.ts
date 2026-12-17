@@ -45,6 +45,13 @@ export async function GET(
         return NextResponse.json({ error: 'Evidencia no encontrada.' }, { status: 404 });
       }
 
+      if (auth.role === 'interno' && !auth.canAccessRotulos) {
+        return NextResponse.json(
+          { error: 'No tienes permiso para ver esta evidencia.' },
+          { status: 403 }
+        );
+      }
+
       if (auth.role === 'cliente') {
         const cliente = await resolveClientePortalByEmail(portalAdmin, auth.email);
         const { data: sol } = await portalAdmin
@@ -53,7 +60,13 @@ export async function GET(
           .eq('id', evCheck.solicitud_id)
           .maybeSingle();
 
-        if (!cliente || !cliente.activo || !sol || sol.cliente_id !== cliente.id) {
+        if (
+          !cliente ||
+          !cliente.activo ||
+          !cliente.acceso_rotulos ||
+          !sol ||
+          sol.cliente_id !== cliente.id
+        ) {
           return NextResponse.json(
             { error: 'No tienes permiso para ver esta evidencia.' },
             { status: 403 }

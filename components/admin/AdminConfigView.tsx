@@ -20,6 +20,7 @@ import {
   Ban,
   UserCheck,
   UserX,
+  Tags,
 } from 'lucide-react';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { cleanExactString } from '@/lib/portal/keywords';
@@ -137,6 +138,7 @@ export interface AdminConfigViewProps {
   setResendNotice: React.Dispatch<React.SetStateAction<{ type: 'success' | 'error'; message: string } | null>>;
   resendingEmail: string | null;
   isTogglingActiveId: string | null;
+  isTogglingRotulosId: string | null;
   openKeywordsClientId: string | null;
   tibCatalogSearch: string;
   setTibCatalogSearch: React.Dispatch<React.SetStateAction<string>>;
@@ -152,6 +154,7 @@ export interface AdminConfigViewProps {
   onToggleKeywordsPopover: (clientId: string, anchorEl: HTMLElement) => void;
   onRequestResetPassword: (client: ClientePortalItem) => void;
   onToggleClientActive: (clientId: string, targetActive: boolean) => void;
+  onToggleClientRotulos: (clientId: string, targetEnabled: boolean) => void;
   onRequestDeactivateClient: (client: ClientePortalItem) => void;
   onAssignTibClientToPortal: (client: TibCatalogClient) => void;
 }
@@ -175,6 +178,7 @@ export default function AdminConfigView({
   setResendNotice,
   resendingEmail,
   isTogglingActiveId,
+  isTogglingRotulosId,
   openKeywordsClientId,
   tibCatalogSearch,
   setTibCatalogSearch,
@@ -190,6 +194,7 @@ export default function AdminConfigView({
   onToggleKeywordsPopover,
   onRequestResetPassword,
   onToggleClientActive,
+  onToggleClientRotulos,
   onRequestDeactivateClient,
   onAssignTibClientToPortal,
 }: AdminConfigViewProps) {
@@ -283,6 +288,7 @@ export default function AdminConfigView({
           const regularClients = clientsList.filter((c) => !isSuperadminEmail(c.email));
           const activeRegularCount = regularClients.filter((c) => c.activo !== false).length;
           const inactiveRegularCount = regularClients.length - activeRegularCount;
+          const rotulosEnabledCount = regularClients.filter((c) => c.acceso_rotulos === true).length;
           const superadminCount = clientsList.length - regularClients.length;
           return (
             <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '18px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
@@ -296,7 +302,8 @@ export default function AdminConfigView({
                 </span>
               </div>
               <p style={{ fontSize: '12px', color: '#6b7280', margin: '2px 0 0' }}>
-                {inactiveRegularCount > 0 ? `${inactiveRegularCount} desactivado${inactiveRegularCount === 1 ? '' : 's'}` : 'Sin cuentas desactivadas'}
+                {rotulosEnabledCount} con Rótulos activo
+                {inactiveRegularCount > 0 ? ` • ${inactiveRegularCount} desactivado${inactiveRegularCount === 1 ? '' : 's'}` : ''}
                 {superadminCount > 0 ? ` • ${superadminCount} superadmin${superadminCount === 1 ? '' : 's'}` : ''}
               </p>
             </div>
@@ -640,6 +647,7 @@ export default function AdminConfigView({
                       </button>
                     </th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', whiteSpace: 'nowrap' }}>Rótulos y Boletas</th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Fecha Registro</th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '350px' }}>Acciones</th>
                   </tr>
@@ -649,7 +657,7 @@ export default function AdminConfigView({
                     <ConfigTableSkeletonRows rows={7} variant="clientes" />
                   ) : sortedClientsList.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
+                      <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
                         <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} aria-hidden="true" />
                         <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                           {clientSearchQuery.trim()
@@ -804,6 +812,105 @@ export default function AdminConfigView({
                             <span style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                               <span>⏳ Pendiente Activación</span>
                             </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                          {isSuperadminEmail(c.email) ? (
+                            <span
+                              title="Las cuentas Superadmin siempre tienen acceso al módulo Rótulos y Boletas"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '4px 9px',
+                                borderRadius: '999px',
+                                backgroundColor: '#fff7ed',
+                                border: '1px solid #fed7aa',
+                                color: '#c2410c',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              <Tags style={{ width: '11px', height: '11px' }} aria-hidden="true" />
+                              <span>Siempre activo</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={c.acceso_rotulos === true}
+                              disabled={isTogglingRotulosId === c.id}
+                              onClick={() => onToggleClientRotulos(c.id, !(c.acceso_rotulos === true))}
+                              className="amex-focus-ring"
+                              title={
+                                c.acceso_rotulos === true
+                                  ? `Rótulos y Boletas ACTIVO para ${c.nombre_completo}. Haz clic para ocultarlo.`
+                                  : `Rótulos y Boletas OCULTO para ${c.nombre_completo}. Haz clic para activarlo.`
+                              }
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '5px 10px',
+                                borderRadius: '999px',
+                                border: `1px solid ${
+                                  isTogglingRotulosId === c.id
+                                    ? '#e2e8f0'
+                                    : c.acceso_rotulos === true
+                                    ? '#86efac'
+                                    : '#cbd5e1'
+                                }`,
+                                backgroundColor:
+                                  isTogglingRotulosId === c.id
+                                    ? '#f8fafc'
+                                    : c.acceso_rotulos === true
+                                    ? '#ecfdf5'
+                                    : '#f8fafc',
+                                color:
+                                  isTogglingRotulosId === c.id
+                                    ? '#94a3b8'
+                                    : c.acceso_rotulos === true
+                                    ? '#047857'
+                                    : '#475569',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                cursor: isTogglingRotulosId === c.id ? 'not-allowed' : 'pointer',
+                                transition: 'all 0.15s ease',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {isTogglingRotulosId === c.id ? (
+                                <>
+                                  <div
+                                    aria-hidden="true"
+                                    style={{
+                                      width: '11px',
+                                      height: '11px',
+                                      border: '2px solid #0284c7',
+                                      borderTopColor: 'transparent',
+                                      borderRadius: '50%',
+                                      animation: 'spin 0.8s linear infinite',
+                                    }}
+                                  />
+                                  <span>Guardando...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      width: '7px',
+                                      height: '7px',
+                                      borderRadius: '50%',
+                                      backgroundColor: c.acceso_rotulos === true ? '#10b981' : '#94a3b8',
+                                    }}
+                                  />
+                                  <Tags style={{ width: '11px', height: '11px' }} aria-hidden="true" />
+                                  <span>{c.acceso_rotulos === true ? 'Activo' : 'Oculto'}</span>
+                                </>
+                              )}
+                            </button>
                           )}
                         </td>
                         <td style={{ padding: '12px 14px', color: '#6b7280', fontSize: '11.5px' }}>

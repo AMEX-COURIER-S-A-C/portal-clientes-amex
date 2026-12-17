@@ -33,6 +33,7 @@ export interface ClientePortalItem {
   palabras_clave_grupo?: string[] | null;
   paquetes_estimados?: number | null;
   activo: boolean;
+  acceso_rotulos?: boolean;
   password_establecido?: boolean;
   ultimo_acceso?: string | null;
   invitado_en?: string | null;

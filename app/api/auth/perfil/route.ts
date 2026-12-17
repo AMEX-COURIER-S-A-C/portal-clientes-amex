@@ -8,15 +8,26 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(req: Request) {
   try {
-    const auth = await requireAuthSession(req);
+    const auth = await requireAuthSession(req, { includeClientRotulosAccess: true });
     if (!auth.ok) return auth.response;
 
-    const { user, email, role, canExportExcel, rotulosPerfil, rotulosPermissions, internalProfile } = auth;
+    const {
+      user,
+      email,
+      role,
+      canExportExcel,
+      canAccessRotulos,
+      rotulosPerfil,
+      rotulosPermissions,
+      internalProfile,
+    } = auth;
 
     return NextResponse.json({
       ok: true,
       role,
       canExportExcel,
+      canAccessRotulos,
+      acceso_rotulos: canAccessRotulos,
       rotulos_perfil: rotulosPerfil,
       rotulos_permisos: rotulosPermissions,
       email,

@@ -19,6 +19,7 @@ interface PortalSidebarDrawerProps {
   role: PortalRole;
   isSuperadmin: boolean;
   isInternalStaff: boolean;
+  canAccessRotulos: boolean;
   rotulosPerfil: RotulosPerfil;
   displayName: string | null;
   email: string;
@@ -46,6 +47,7 @@ export default function PortalSidebarDrawer({
   onClose,
   isSuperadmin,
   isInternalStaff,
+  canAccessRotulos,
   rotulosPerfil,
   displayName,
   email,
@@ -141,25 +143,27 @@ export default function PortalSidebarDrawer({
               <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
             </Link>
 
-            <Link
-              href="/rotulos-boletas"
-              onClick={onClose}
-              aria-current={isRotulos ? 'page' : undefined}
-              className={navItemClass(Boolean(isRotulos))}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Tags className="w-4 h-4 text-[#ff5722] shrink-0" aria-hidden="true" />
-                <span className="truncate">Rótulos y Boletas</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                {pendingBadgeCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#ff5722] text-white text-[10px] font-extrabold leading-none">
-                    {pendingBadgeCount > 99 ? '99+' : pendingBadgeCount}
-                  </span>
-                )}
-                <ChevronRight className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
-              </span>
-            </Link>
+            {canAccessRotulos && (
+              <Link
+                href="/rotulos-boletas"
+                onClick={onClose}
+                aria-current={isRotulos ? 'page' : undefined}
+                className={navItemClass(Boolean(isRotulos))}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Tags className="w-4 h-4 text-[#ff5722] shrink-0" aria-hidden="true" />
+                  <span className="truncate">Rótulos y Boletas</span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {pendingBadgeCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#ff5722] text-white text-[10px] font-extrabold leading-none">
+                      {pendingBadgeCount > 99 ? '99+' : pendingBadgeCount}
+                    </span>
+                  )}
+                  <ChevronRight className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
+                </span>
+              </Link>
+            )}
           </div>
 
           {isSuperadmin && (

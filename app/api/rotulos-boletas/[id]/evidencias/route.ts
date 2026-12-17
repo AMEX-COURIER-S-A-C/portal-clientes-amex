@@ -23,9 +23,9 @@ export async function POST(
     const auth = await requireAuthSession(req);
     if (!auth.ok) return auth.response;
 
-    if (auth.role !== 'superadmin' && auth.role !== 'interno') {
+    if (auth.role !== 'superadmin' && (auth.role !== 'interno' || !auth.canAccessRotulos)) {
       return NextResponse.json(
-        { error: 'Solo el equipo interno de AMEX puede subir fotos de embalaje o boletas.' },
+        { error: 'Solo el equipo interno autorizado de AMEX puede subir fotos de embalaje o boletas.' },
         { status: 403 }
       );
     }

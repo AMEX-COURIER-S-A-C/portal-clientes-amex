@@ -10,6 +10,7 @@ export interface PortalHeaderProps {
   user: any;
   isSuperadmin: boolean;
   isInternalStaff?: boolean;
+  canAccessRotulos?: boolean;
   staffUsername?: string | null;
   staffCargo?: string | null;
   displayName?: string | null;
@@ -27,6 +28,7 @@ export default function PortalHeader({
   user,
   isSuperadmin,
   isInternalStaff = false,
+  canAccessRotulos = false,
   staffUsername,
   staffCargo,
   displayName,
@@ -186,15 +188,17 @@ export default function PortalHeader({
                     <Package style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
                     <span>Warehouse</span>
                   </Link>
-                  <Link
-                    href="/rotulos-boletas"
-                    onClick={() => setUserMenuOpen(false)}
-                    aria-current={currentTab === 'rotulos-boletas' ? 'page' : undefined}
-                    style={navLinkStyle('rotulos-boletas')}
-                  >
-                    <Tags style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
-                    <span>Rótulos y Boletas</span>
-                  </Link>
+                  {canAccessRotulos && (
+                    <Link
+                      href="/rotulos-boletas"
+                      onClick={() => setUserMenuOpen(false)}
+                      aria-current={currentTab === 'rotulos-boletas' ? 'page' : undefined}
+                      style={navLinkStyle('rotulos-boletas')}
+                    >
+                      <Tags style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
+                      <span>Rótulos y Boletas</span>
+                    </Link>
+                  )}
                 </nav>
               )}
 
@@ -217,15 +221,17 @@ export default function PortalHeader({
                     <span>Listado Warehouse</span>
                   </Link>
 
-                  <Link
-                    href="/rotulos-boletas"
-                    onClick={() => setUserMenuOpen(false)}
-                    aria-current={currentTab === 'rotulos-boletas' ? 'page' : undefined}
-                    style={navLinkStyle('rotulos-boletas')}
-                  >
-                    <Tags style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
-                    <span>Rótulos y Boletas</span>
-                  </Link>
+                  {canAccessRotulos && (
+                    <Link
+                      href="/rotulos-boletas"
+                      onClick={() => setUserMenuOpen(false)}
+                      aria-current={currentTab === 'rotulos-boletas' ? 'page' : undefined}
+                      style={navLinkStyle('rotulos-boletas')}
+                    >
+                      <Tags style={{ width: '14px', height: '14px', color: '#ff5722' }} aria-hidden="true" />
+                      <span>Rótulos y Boletas</span>
+                    </Link>
+                  )}
 
                   <Link
                     href="/configuracion"

@@ -36,6 +36,7 @@ interface PortalSessionContextValue {
   isSuperadmin: boolean;
   isInternalStaff: boolean;
   canExportExcel: boolean;
+  canAccessRotulos: boolean;
   rotulosPerfil: RotulosPerfil;
   rotulosPermissions: RotulosPermissions;
   staffUsername: string | null;
@@ -70,6 +71,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [verifiedRole, setVerifiedRole] = useState<PortalRole | null>(null);
   const [canExportExcel, setCanExportExcel] = useState<boolean>(true);
+  const [canAccessRotulos, setCanAccessRotulos] = useState<boolean>(false);
   const [rotulosPerfil, setRotulosPerfil] = useState<RotulosPerfil>('SIN_ACCESO');
   const [rotulosPermissions, setRotulosPermissions] = useState<RotulosPermissions>(EMPTY_ROTULOS_PERMS);
   const [staffUsername, setStaffUsername] = useState<string | null>(null);
@@ -144,19 +146,21 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     async function verifyUserProfile(sessionUser: any) {
       const email = sessionUser?.email || '';
       const isInternal = isInternalStaffEmail(email);
+      const staticUserRole = getStaticRoleFromEmail(email);
+      const superPerms = staticUserRole === 'superadmin';
 
-      // Fail-closed para exportación Excel y Rótulos en cuentas internas hasta confirmar permiso en servidor
+      // Fail-closed para exportación Excel y Rótulos hasta confirmar permisos en servidor
       if (isInternal) {
         setCanExportExcel(false);
+        setCanAccessRotulos(false);
         setRotulosPerfil('SIN_ACCESO');
         setRotulosPermissions(EMPTY_ROTULOS_PERMS);
         setStaffUsername(extractInternalUsername(email) || sessionUser?.user_metadata?.username || null);
         setDisplayName(sessionUser?.user_metadata?.nombre_completo || null);
         setStaffCargo(sessionUser?.user_metadata?.cargo || null);
       } else {
-        const staticUserRole = getStaticRoleFromEmail(email);
-        const superPerms = staticUserRole === 'superadmin';
         setCanExportExcel(true);
+        setCanAccessRotulos(superPerms);
         setRotulosPerfil(superPerms ? 'SUPERVISOR' : 'SIN_ACCESO');
         setRotulosPermissions(superPerms ? FULL_ROTULOS_PERMS : EMPTY_ROTULOS_PERMS);
         setStaffUsername(null);
@@ -164,8 +168,8 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         setDisplayName(sessionUser?.user_metadata?.nombre_completo || null);
       }
 
-      if (!isInternal) {
-        setVerifiedRole(getStaticRoleFromEmail(email));
+      if (superPerms) {
+        setVerifiedRole('superadmin');
         return true;
       }
 
@@ -184,6 +188,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           if (json?.ok && isMounted) {
             setVerifiedRole(json.role);
             setCanExportExcel(Boolean(json.canExportExcel));
+            setCanAccessRotulos(Boolean(json.canAccessRotulos));
             if (json.rotulos_perfil) {
               setRotulosPerfil(json.rotulos_perfil);
             }
@@ -194,13 +199,15 @@ export default function PortalShell({ children }: { children: React.ReactNode })
                 puedeDespachar: Boolean(json.rotulos_permisos.puedeDespachar),
               });
             }
-            setStaffUsername(json.username || extractInternalUsername(email) || null);
+            setStaffUsername(
+              json.username || (isInternal ? extractInternalUsername(email) : null) || null
+            );
             setDisplayName(json.nombre_completo || sessionUser?.user_metadata?.nombre_completo || null);
             setStaffCargo(json.cargo || null);
           }
         }
       } catch {
-        // Mantener estado conservador si hay error transitorio de red
+        // Mantener estado conservador (fail-closed) si hay error transitorio de red
       }
       return true;
     }
@@ -248,6 +255,17 @@ export default function PortalShell({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (isAuthChecking || !user) return;
+    if (!isSuperadmin && !canAccessRotulos && pathname?.startsWith('/rotulos-boletas')) {
+      router.replace('/warehouse');
+    }
+  }, [isAuthChecking, user, isSuperadmin, canAccessRotulos, pathname, router]);
+
+  useEffect(() => {
+    if (isAuthChecking || !user) return;
+    if (!isSuperadmin && !canAccessRotulos) {
+      setRotulosPendingBadge(0);
+      return;
+    }
     let active = true;
     const scope = isSuperadmin || isInternalStaff ? 'operacion' : 'cliente';
     authFetch(`/api/rotulos-boletas?scope=${scope}&limit=1`)
@@ -274,15 +292,21 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     return () => {
       active = false;
     };
-  }, [isAuthChecking, user, isSuperadmin, isInternalStaff, rotulosPermissions, pathname]);
+  }, [isAuthChecking, user, isSuperadmin, isInternalStaff, canAccessRotulos, rotulosPermissions, pathname]);
 
   const handleLogout = useCallback(async () => {
     await supabasePortal.auth.signOut();
     router.push('/login');
   }, [router]);
 
+  const effectiveCanAccessRotulos = isSuperadmin || canAccessRotulos;
+
   if (isAuthChecking || !user) {
     return <PortalEntryShellSkeleton pathname={pathname} />;
+  }
+
+  if (!effectiveCanAccessRotulos && pathname?.startsWith('/rotulos-boletas')) {
+    return <PortalEntryShellSkeleton pathname="/warehouse" />;
   }
 
   return (
@@ -293,6 +317,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         isSuperadmin,
         isInternalStaff,
         canExportExcel,
+        canAccessRotulos: effectiveCanAccessRotulos,
         rotulosPerfil: isSuperadmin ? 'SUPERVISOR' : rotulosPerfil,
         rotulosPermissions: isSuperadmin ? FULL_ROTULOS_PERMS : rotulosPermissions,
         staffUsername,
@@ -322,6 +347,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           user={user}
           isSuperadmin={isSuperadmin}
           isInternalStaff={isInternalStaff}
+          canAccessRotulos={effectiveCanAccessRotulos}
           staffUsername={staffUsername}
           staffCargo={staffCargo}
           displayName={displayName}
@@ -339,6 +365,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           role={role}
           isSuperadmin={isSuperadmin}
           isInternalStaff={isInternalStaff}
+          canAccessRotulos={effectiveCanAccessRotulos}
           rotulosPerfil={isSuperadmin ? 'SUPERVISOR' : rotulosPerfil}
           displayName={displayName}
           email={user?.email || ''}

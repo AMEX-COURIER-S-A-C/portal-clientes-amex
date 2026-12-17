@@ -19,6 +19,7 @@ export async function POST(req: Request) {
       email,
       alias_palabras_clave,
       palabras_clave_grupo,
+      acceso_rotulos,
     } = body;
 
     if (!nombre_completo || !nombre_completo.trim()) {
@@ -90,6 +91,7 @@ export async function POST(req: Request) {
         alias_palabras_clave: exactConsignees,
         palabras_clave_grupo: groupKeywords,
         activo: true,
+        acceso_rotulos: isSuperadmin ? true : acceso_rotulos === true,
       })
       .select()
       .single();
