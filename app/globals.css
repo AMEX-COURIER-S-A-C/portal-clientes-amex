@@ -273,19 +273,30 @@ dialog.amex-native-dialog-dark::backdrop {
   box-shadow: 0 0 0 3px rgba(255, 87, 34, 0.15);
 }
 
-/* Variante azul coherente para combobox de consignatarios (evita conflicto visual naranja+azul) */
+/* Contenedor compuesto para campos con botones integrados (texto + limpiar × + lupa) */
+.amex-input-group {
+  border: 1px solid #d1d5db;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.amex-input-group:focus-within {
+  border-color: var(--amex-brand);
+  box-shadow: 0 0 0 3px rgba(255, 87, 34, 0.15);
+}
+
+.amex-input-group-field:focus,
+.amex-input-group-field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Variante azul coherente para combobox de consignatarios (borde + halo suave sin doble línea) */
 .amex-input-blue {
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
+.amex-input-blue:focus,
 .amex-input-blue:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 1px;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
-}
-
-.amex-input-blue:focus:not(:focus-visible) {
   outline: none;
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
@@ -308,6 +319,7 @@ dialog.amex-native-dialog-dark::backdrop {
 
 @media (forced-colors: active) {
   .amex-input:focus-visible,
+  .amex-input-group:focus-within,
   .amex-input-blue:focus-visible,
   .amex-focus-ring:focus-visible {
     outline: 2px solid Highlight;

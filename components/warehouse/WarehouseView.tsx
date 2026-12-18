@@ -418,15 +418,14 @@ export default function WarehouseView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {/* Input # Warehouse */}
           <div
+            className="amex-input-group"
             style={{
               position: 'relative',
               display: 'flex',
               alignItems: 'center',
               height: '42px',
               borderRadius: '6px',
-              border: '1px solid #d1d5db',
               backgroundColor: '#ffffff',
-              transition: 'border-color 0.15s ease',
             }}
           >
             <label htmlFor="wh-filter-wr" className="visually-hidden">
@@ -438,7 +437,7 @@ export default function WarehouseView({
               spellCheck={false}
               autoCorrect="off"
               enterKeyHint="search"
-              className="amex-input [&::-webkit-search-cancel-button]:appearance-none"
+              className="amex-input-group-field [&::-webkit-search-cancel-button]:appearance-none"
               value={filterWr}
               onChange={(e) => setFilterWr(e.target.value)}
               onKeyDown={(e) => {
@@ -527,15 +526,14 @@ export default function WarehouseView({
 
           {/* Input # Tracking */}
           <div
+            className="amex-input-group"
             style={{
               position: 'relative',
               display: 'flex',
               alignItems: 'center',
               height: '42px',
               borderRadius: '6px',
-              border: '1px solid #d1d5db',
               backgroundColor: '#ffffff',
-              transition: 'border-color 0.15s ease',
             }}
           >
             <label htmlFor="wh-filter-tracking" className="visually-hidden">
@@ -547,7 +545,7 @@ export default function WarehouseView({
               spellCheck={false}
               autoCorrect="off"
               enterKeyHint="search"
-              className="amex-input [&::-webkit-search-cancel-button]:appearance-none"
+              className="amex-input-group-field [&::-webkit-search-cancel-button]:appearance-none"
               value={filterTracking}
               onChange={(e) => setFilterTracking(e.target.value)}
               onKeyDown={(e) => {
