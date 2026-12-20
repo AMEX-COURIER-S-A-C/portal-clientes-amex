@@ -58,7 +58,7 @@
 ### 2.3 Módulo de Configuración (`/configuracion` y `/configurar/[id]`)
 - **Archivos principales:** `app/(portal)/configuracion/page.tsx`, `components/admin/AdminConfigView.tsx`, `components/admin/AdminClientModals.tsx`, `components/admin/InternalStaffPanel.tsx`, `components/admin/MatchingPreviewBox.tsx`, `components/admin/TibConsigneeSearchInput.tsx`, `app/configurar/[id]/page.tsx`.
 - **3 sub-pestañas integradas:**
-  1. **Clientes del Portal:** alta rápida, edición en modal o página dedicada, activación/suspensión, interruptor individual de **Rótulos y Boletas**, reenvío de activación/restablecimiento de contraseña y buscador instantáneo.
+  1. **Clientes del Portal:** alta rápida, edición en modal o página dedicada, activación/suspensión, interruptor individual de **Rótulos y Boletas**, nueva columna **Alertas Email** (`Recibido`, `Enviado`, `Entregado` independientes, por defecto solo `Recibido = ON`), **selector global de hora nocturna (Hora Perú, default `22:00`)**, reenvío de activación/restablecimiento de contraseña y buscador instantáneo.
   2. **Equipo Interno AMEX:** gestión de trabajadores con acceso por `username`, estado activo, permiso `puede_exportar_excel` y perfil operativo de Rótulos (`ATC_COBRANZA`, `ALMACEN`, `SUPERVISOR`, `PERSONALIZADO`).
   3. **Catálogo Consignatarios TIB:** directorio paginado con doble barra `TablePaginationBar`, buscador en tiempo real y desglose por estado (`Recibidos`, `Enviados`, `Entregados`).
 - **Simulador de Matching en Vivo (`MatchingPreviewBox`):** muestra exactamente cuántos consignatarios y paquetes serán vinculados antes de guardar cambios, advirtiendo visualmente sobre siglas amplias o cuentas compartidas.

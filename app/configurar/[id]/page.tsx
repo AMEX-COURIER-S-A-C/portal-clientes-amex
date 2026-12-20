@@ -9,6 +9,11 @@ import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { cleanExactString } from '@/lib/portal/keywords';
 import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
+import {
+  DEFAULT_CLIENT_EMAIL_NOTIF_PREFS,
+  DEFAULT_NIGHTLY_DIGEST_CONFIG,
+  formatPeruTimeLabel,
+} from '@/lib/portal/emailNotifications';
 import { ConfigurarClientePageSkeleton } from '@/components/ui/PortalSkeletons';
 import { useIsScrolled } from '@/components/portal/useIsScrolled';
 import { ToastBanner, useToastNotice } from '@/components/ui/ToastBanner';
@@ -51,6 +56,21 @@ export default function ConfigurarClientePage() {
   const [email, setEmail] = useState('');
   const [activo, setActivo] = useState(true);
   const [accesoRotulos, setAccesoRotulos] = useState(false);
+  const [notifEmailRecibido, setNotifEmailRecibido] = useState<boolean>(
+    DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_recibido
+  );
+  const [notifEmailEnviado, setNotifEmailEnviado] = useState<boolean>(
+    DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_enviado
+  );
+  const [notifEmailEntregado, setNotifEmailEntregado] = useState<boolean>(
+    DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado
+  );
+  const [nightlyDigestLabel, setNightlyDigestLabel] = useState<string>(
+    formatPeruTimeLabel(
+      DEFAULT_NIGHTLY_DIGEST_CONFIG.hora_resumen_nocturno_pe,
+      DEFAULT_NIGHTLY_DIGEST_CONFIG.minuto_resumen_nocturno_pe
+    )
+  );
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState('');
   const [groupKeywords, setGroupKeywords] = useState<string[]>([]);
@@ -172,7 +192,24 @@ export default function ConfigurarClientePage() {
       setEmail(c.email || '');
       setActivo(c.activo !== false);
       setAccesoRotulos(c.acceso_rotulos === true);
+      setNotifEmailRecibido(c.notif_email_recibido !== false);
+      setNotifEmailEnviado(c.notif_email_enviado === true);
+      setNotifEmailEntregado(c.notif_email_entregado === true);
       setKeywords(Array.isArray(c.alias_palabras_clave) ? c.alias_palabras_clave : []);
+
+      authFetch('/api/configuracion-notificaciones')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((cfgJson) => {
+          if (cfgJson?.config && typeof cfgJson.config.hora_resumen_nocturno_pe === 'number') {
+            setNightlyDigestLabel(
+              formatPeruTimeLabel(
+                cfgJson.config.hora_resumen_nocturno_pe,
+                cfgJson.config.minuto_resumen_nocturno_pe === 30 ? 30 : 0
+              )
+            );
+          }
+        })
+        .catch(() => {});
       setGroupKeywords(Array.isArray(c.palabras_clave_grupo) ? c.palabras_clave_grupo : []);
       setPaquetesVinculados(data.paquetes_vinculados || 0);
       setAssignedConsignees(
@@ -267,6 +304,9 @@ export default function ConfigurarClientePage() {
           palabras_clave_grupo: groupKeywords,
           activo: activo,
           acceso_rotulos: accesoRotulos,
+          notif_email_recibido: notifEmailRecibido,
+          notif_email_enviado: notifEmailEnviado,
+          notif_email_entregado: notifEmailEntregado,
         }),
       });
 
@@ -1160,6 +1200,101 @@ export default function ConfigurarClientePage() {
                     : 'Activar Rótulos'}
                 </span>
               </button>
+            </div>
+
+            {/* Control de Notificaciones Automáticas por Correo */}
+            <div style={{
+              padding: '14px 16px',
+              borderRadius: '8px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}>
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Mail style={{ width: '15px', height: '15px', color: '#0284c7' }} aria-hidden="true" />
+                  <span>Alertas Automáticas por Correo</span>
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', lineHeight: 1.4 }}>
+                  {isSuperadminEmail(email)
+                    ? 'Las cuentas Superadmin están excluidas de alertas automáticas de paquetes.'
+                    : `Recibido se envía en tiempo real al llegar a Miami. Enviado y Entregado se envían en correos nocturnos separados a las ${nightlyDigestLabel} (Hora Perú).`}
+                </div>
+              </div>
+
+              {!isSuperadminEmail(email) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {(
+                    [
+                      {
+                        label: 'Recibido (Tiempo real)',
+                        active: notifEmailRecibido,
+                        onToggle: () => setNotifEmailRecibido((v) => !v),
+                        activeBg: '#fff7ed',
+                        activeBorder: '#fdba74',
+                        activeColor: '#c2410c',
+                        activeDot: '#f97316',
+                      },
+                      {
+                        label: 'Enviado (Resumen nocturno)',
+                        active: notifEmailEnviado,
+                        onToggle: () => setNotifEmailEnviado((v) => !v),
+                        activeBg: '#eff6ff',
+                        activeBorder: '#93c5fd',
+                        activeColor: '#1d4ed8',
+                        activeDot: '#2563eb',
+                      },
+                      {
+                        label: 'Entregado (Resumen nocturno)',
+                        active: notifEmailEntregado,
+                        onToggle: () => setNotifEmailEntregado((v) => !v),
+                        activeBg: '#ecfdf5',
+                        activeBorder: '#86efac',
+                        activeColor: '#047857',
+                        activeDot: '#10b981',
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="switch"
+                      aria-checked={item.active}
+                      onClick={item.onToggle}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        borderRadius: '999px',
+                        border: `1px solid ${item.active ? item.activeBorder : '#cbd5e1'}`,
+                        backgroundColor: item.active ? item.activeBg : '#ffffff',
+                        color: item.active ? item.activeColor : '#475569',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: '7px',
+                          height: '7px',
+                          borderRadius: '50%',
+                          backgroundColor: item.active ? item.activeDot : '#94a3b8',
+                        }}
+                      />
+                      <span>{item.label}</span>
+                      <span style={{ fontSize: '10.5px', opacity: 0.85 }}>
+                        ({item.active ? 'ON' : 'OFF'})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

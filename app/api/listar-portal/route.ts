@@ -3,6 +3,7 @@ import { requireSuperadminSession } from '@/lib/supabase/auth-guard';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { estimateClientPackagesFromCatalog } from '@/lib/portal/matching';
 import { fetchCatalogPackageEntries } from '@/lib/portal/catalogPackages';
+import { normalizeClientEmailNotifPrefs } from '@/lib/portal/emailNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,8 +84,11 @@ export async function GET(req: Request) {
             catalogEntries
           );
 
+      const notifPrefs = normalizeClientEmailNotifPrefs(p);
+
       return {
         ...p,
+        ...notifPrefs,
         paquetes_estimados: paquetesEstimados,
         password_establecido: passwordEstablecido,
         ultimo_acceso: auth?.last_sign_in_at || null,

@@ -21,10 +21,19 @@ import {
   UserCheck,
   UserX,
   Tags,
+  Mail,
+  Clock,
 } from 'lucide-react';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { cleanExactString } from '@/lib/portal/keywords';
 import { scrollElementToStart } from '@/lib/portal/scroll';
+import {
+  formatDigestScheduleValue,
+  formatPeruTimeLabel,
+  NIGHTLY_DIGEST_TIME_OPTIONS,
+  parseDigestScheduleValue,
+  type ClientEmailNotifPrefs,
+} from '@/lib/portal/emailNotifications';
 import {
   nextPackagesSortOrder,
   PackagesSortOrder,
@@ -139,6 +148,10 @@ export interface AdminConfigViewProps {
   resendingEmail: string | null;
   isTogglingActiveId: string | null;
   isTogglingRotulosId: string | null;
+  togglingNotifKey: string | null;
+  nightlyDigestHora: number;
+  nightlyDigestMinuto: 0 | 30;
+  isSavingDigestSchedule: boolean;
   openKeywordsClientId: string | null;
   tibCatalogSearch: string;
   setTibCatalogSearch: React.Dispatch<React.SetStateAction<string>>;
@@ -155,6 +168,12 @@ export interface AdminConfigViewProps {
   onRequestResetPassword: (client: ClientePortalItem) => void;
   onToggleClientActive: (clientId: string, targetActive: boolean) => void;
   onToggleClientRotulos: (clientId: string, targetEnabled: boolean) => void;
+  onToggleClientEmailNotif: (
+    clientId: string,
+    field: keyof ClientEmailNotifPrefs,
+    targetEnabled: boolean
+  ) => void;
+  onSaveNightlyDigestSchedule: (hora: number, minuto: 0 | 30) => void;
   onRequestDeactivateClient: (client: ClientePortalItem) => void;
   onAssignTibClientToPortal: (client: TibCatalogClient) => void;
 }
@@ -179,6 +198,10 @@ export default function AdminConfigView({
   resendingEmail,
   isTogglingActiveId,
   isTogglingRotulosId,
+  togglingNotifKey,
+  nightlyDigestHora,
+  nightlyDigestMinuto,
+  isSavingDigestSchedule,
   openKeywordsClientId,
   tibCatalogSearch,
   setTibCatalogSearch,
@@ -195,6 +218,8 @@ export default function AdminConfigView({
   onRequestResetPassword,
   onToggleClientActive,
   onToggleClientRotulos,
+  onToggleClientEmailNotif,
+  onSaveNightlyDigestSchedule,
   onRequestDeactivateClient,
   onAssignTibClientToPortal,
 }: AdminConfigViewProps) {
@@ -581,11 +606,67 @@ export default function AdminConfigView({
                   </button>
                 )}
               </div>
-              <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 600 }}>
-                {clientSearchQuery.trim()
-                  ? `Mostrando ${filteredClientsList.length} de ${clientsList.length} usuarios`
-                  : `${clientsList.length} ${clientsList.length === 1 ? 'usuario registrado' : 'usuarios registrados'}`}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginLeft: 'auto' }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <Clock style={{ width: '14px', height: '14px', color: '#0284c7', flexShrink: 0 }} aria-hidden="true" />
+                  <label
+                    htmlFor="admin-nightly-digest-time"
+                    style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}
+                  >
+                    Resumen nocturno (Enviado / Entregado):
+                  </label>
+                  <select
+                    id="admin-nightly-digest-time"
+                    aria-label="Hora de envío del resumen nocturno (Hora Perú)"
+                    disabled={isSavingDigestSchedule}
+                    value={formatDigestScheduleValue(nightlyDigestHora, nightlyDigestMinuto)}
+                    onChange={(e) => {
+                      const parsed = parseDigestScheduleValue(e.target.value);
+                      if (parsed.ok) {
+                        onSaveNightlyDigestSchedule(parsed.hora, parsed.minuto);
+                      }
+                    }}
+                    className="amex-input"
+                    style={{
+                      height: '28px',
+                      padding: '0 8px',
+                      borderRadius: '5px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: isSavingDigestSchedule ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {NIGHTLY_DIGEST_TIME_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    {isSavingDigestSchedule ? 'Guardando...' : 'Hora Perú'}
+                  </span>
+                </div>
+
+                <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 600 }}>
+                  {clientSearchQuery.trim()
+                    ? `Mostrando ${filteredClientsList.length} de ${clientsList.length} usuarios`
+                    : `${clientsList.length} ${clientsList.length === 1 ? 'usuario registrado' : 'usuarios registrados'}`}
+                </span>
+              </div>
             </div>
 
             <div
@@ -648,6 +729,7 @@ export default function AdminConfigView({
                     </th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Estado</th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', whiteSpace: 'nowrap' }}>Rótulos y Boletas</th>
+                    <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', whiteSpace: 'nowrap' }}>Alertas Email</th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563' }}>Fecha Registro</th>
                     <th scope="col" style={{ padding: '12px 14px', fontWeight: 700, color: '#4b5563', textAlign: 'center', minWidth: '350px' }}>Acciones</th>
                   </tr>
@@ -657,7 +739,7 @@ export default function AdminConfigView({
                     <ConfigTableSkeletonRows rows={7} variant="clientes" />
                   ) : sortedClientsList.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
+                      <td colSpan={9} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
                         <Users style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} aria-hidden="true" />
                         <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                           {clientSearchQuery.trim()
@@ -911,6 +993,146 @@ export default function AdminConfigView({
                                 </>
                               )}
                             </button>
+                          )}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                          {isSuperadminEmail(c.email) ? (
+                            <span
+                              title="Las cuentas Superadmin no reciben correos automáticos de clientes"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '4px 9px',
+                                borderRadius: '999px',
+                                backgroundColor: '#f8fafc',
+                                border: '1px solid #cbd5e1',
+                                color: '#64748b',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              <Mail style={{ width: '11px', height: '11px' }} aria-hidden="true" />
+                              <span>Admin (Sin alertas)</span>
+                            </span>
+                          ) : (
+                            <div
+                              role="group"
+                              aria-label={`Alertas de correo para ${c.nombre_completo}`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '5px',
+                                flexWrap: 'nowrap',
+                              }}
+                            >
+                              {(
+                                [
+                                  {
+                                    field: 'notif_email_recibido' as const,
+                                    label: 'Recibido',
+                                    active: c.notif_email_recibido !== false,
+                                    activeBg: '#fff7ed',
+                                    activeBorder: '#fdba74',
+                                    activeColor: '#c2410c',
+                                    activeDot: '#f97316',
+                                    hint: 'Correo en tiempo real al llegar a bodega Miami',
+                                  },
+                                  {
+                                    field: 'notif_email_enviado' as const,
+                                    label: 'Enviado',
+                                    active: c.notif_email_enviado === true,
+                                    activeBg: '#eff6ff',
+                                    activeBorder: '#93c5fd',
+                                    activeColor: '#1d4ed8',
+                                    activeDot: '#2563eb',
+                                    hint: `Resumen nocturno de paquetes En Vuelo (${formatPeruTimeLabel(nightlyDigestHora, nightlyDigestMinuto)} PE)`,
+                                  },
+                                  {
+                                    field: 'notif_email_entregado' as const,
+                                    label: 'Entregado',
+                                    active: c.notif_email_entregado === true,
+                                    activeBg: '#ecfdf5',
+                                    activeBorder: '#86efac',
+                                    activeColor: '#047857',
+                                    activeDot: '#10b981',
+                                    hint: `Resumen nocturno de paquetes Entregados (${formatPeruTimeLabel(nightlyDigestHora, nightlyDigestMinuto)} PE)`,
+                                  },
+                                ] as const
+                              ).map((item) => {
+                                const busyKey = `${c.id}:${item.field}`;
+                                const isBusy = togglingNotifKey === busyKey;
+                                return (
+                                  <button
+                                    key={item.field}
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={item.active}
+                                    disabled={isBusy}
+                                    onClick={() => onToggleClientEmailNotif(c.id, item.field, !item.active)}
+                                    className="amex-focus-ring"
+                                    title={`${item.label}: ${item.active ? 'ACTIVO' : 'INACTIVO'} — ${item.hint}. Clic para ${item.active ? 'desactivar' : 'activar'}.`}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      padding: '4px 8px',
+                                      borderRadius: '999px',
+                                      border: `1px solid ${
+                                        isBusy
+                                          ? '#e2e8f0'
+                                          : item.active
+                                          ? item.activeBorder
+                                          : '#cbd5e1'
+                                      }`,
+                                      backgroundColor: isBusy
+                                        ? '#f8fafc'
+                                        : item.active
+                                        ? item.activeBg
+                                        : '#f8fafc',
+                                      color: isBusy
+                                        ? '#94a3b8'
+                                        : item.active
+                                        ? item.activeColor
+                                        : '#64748b',
+                                      fontSize: '10.5px',
+                                      fontWeight: 700,
+                                      cursor: isBusy ? 'wait' : 'pointer',
+                                      transition: 'all 0.15s ease',
+                                      whiteSpace: 'nowrap',
+                                      opacity: item.active ? 1 : 0.78,
+                                    }}
+                                  >
+                                    {isBusy ? (
+                                      <span
+                                        aria-hidden="true"
+                                        style={{
+                                          width: '9px',
+                                          height: '9px',
+                                          border: '1.5px solid #0284c7',
+                                          borderTopColor: 'transparent',
+                                          borderRadius: '50%',
+                                          animation: 'spin 0.8s linear infinite',
+                                        }}
+                                      />
+                                    ) : (
+                                      <span
+                                        aria-hidden="true"
+                                        style={{
+                                          width: '6px',
+                                          height: '6px',
+                                          borderRadius: '50%',
+                                          backgroundColor: item.active ? item.activeDot : '#94a3b8',
+                                        }}
+                                      />
+                                    )}
+                                    <span>{item.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           )}
                         </td>
                         <td style={{ padding: '12px 14px', color: '#6b7280', fontSize: '11.5px' }}>
@@ -1206,7 +1428,7 @@ export default function AdminConfigView({
                     <ConfigTableSkeletonRows rows={8} variant="tib" />
                   ) : tibCatalogList.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
+                      <td colSpan={9} style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>
                         <Package style={{ width: '36px', height: '36px', color: '#d1d5db', margin: '0 auto 8px' }} aria-hidden="true" />
                         <p style={{ fontWeight: 700, color: '#374151', margin: 0 }}>
                           {tibCatalogSearch.trim()

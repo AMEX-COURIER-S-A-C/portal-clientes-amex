@@ -12,7 +12,7 @@ El portal gestiona **3 niveles de acceso** resueltos en servidor (`lib/supabase/
 
 ---
 
-## 2. Inventario Completo de los 33 Endpoints API y Auth
+## 2. Inventario Completo de los 35 Endpoints API y Auth
 
 ### A) Autenticación, Recuperación y Perfil
 | Endpoint | Métodos | Guardia de Seguridad | Función |
@@ -58,6 +58,8 @@ El portal gestiona **3 niveles de acceso** resueltos en servidor (`lib/supabase/
 | `/api/actualizar-usuario` | `GET`, `PUT` | `requireSuperadminSession` | Consulta y actualiza datos, `alias_palabras_clave`, `palabras_clave_grupo` y `acceso_rotulos` de un cliente con revinculación atómica RPC. |
 | `/api/toggle-estado-cliente` | `POST` | `requireSuperadminSession` | Activa o desactiva una cuenta de cliente. |
 | `/api/toggle-rotulos-cliente` | `POST` | `requireSuperadminSession` | Habilita o revoca el acceso al módulo Rótulos y Boletas para un cliente específico en tiempo real. |
+| `/api/actualizar-notificaciones-cliente` | `POST` | `requireSuperadminSession` | Activa o desactiva individualmente los correos automáticos (`Recibido`, `Enviado`, `Entregado`) por cliente. |
+| `/api/configuracion-notificaciones` | `GET`, `PUT` | `requireSuperadminSession` | Lee y actualiza la hora global del resumen nocturno (hora Perú, default `22:00`) en `portal_notificaciones_config`. |
 | `/api/reenviar-activacion` | `POST` | `requireSuperadminSession` | Reenvía correo de bienvenida/activación vía Resend. |
 | `/api/restablecer-password` | `POST` | `requireSuperadminSession` | Genera y envía enlace administrativo de restablecimiento de contraseña vía Resend. |
 | `/api/preview-matching` | `POST` | `requireSuperadminSession` | Simulador en vivo: calcula exactamente qué consignatarios y cuántos paquetes coincidirían antes de guardar reglas, alertando sobre cuentas compartidas. |

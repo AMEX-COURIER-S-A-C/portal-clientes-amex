@@ -6,6 +6,7 @@ import { sendWelcomeClientEmail } from '@/lib/email/welcomeClient';
 import { generateClientAuthLink, getPortalBaseUrl, toBrandedAuthLink } from '@/lib/portal/portal-urls';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { getClientKeywords, applyClientScopeFilter } from '@/lib/portal/clientFilter';
+import { normalizeClientEmailNotifPrefs } from '@/lib/portal/emailNotifications';
 
 export async function POST(req: Request) {
   try {
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
       alias_palabras_clave,
       palabras_clave_grupo,
       acceso_rotulos,
+      notif_email_recibido,
+      notif_email_enviado,
+      notif_email_entregado,
     } = body;
 
     if (!nombre_completo || !nombre_completo.trim()) {
@@ -80,21 +84,43 @@ export async function POST(req: Request) {
     }
 
     // 3. Crear usuario en public.clientes_portal asegurando ID no nulo
+    // Por defecto todo nuevo cliente se crea únicamente con Recibido activado
     const finalUserId = authUserId || crypto.randomUUID();
+    const notifPrefs = normalizeClientEmailNotifPrefs({
+      notif_email_recibido,
+      notif_email_enviado,
+      notif_email_entregado,
+    });
 
-    const { data: newClient, error: clientDbError } = await portalAdmin
+    const baseInsertPayload = {
+      id: finalUserId,
+      nombre_completo: cleanNombre,
+      email: cleanEmail,
+      alias_palabras_clave: exactConsignees,
+      palabras_clave_grupo: groupKeywords,
+      activo: true,
+      acceso_rotulos: isSuperadmin ? true : acceso_rotulos === true,
+    };
+
+    let { data: newClient, error: clientDbError } = await portalAdmin
       .from('clientes_portal')
       .insert({
-        id: finalUserId,
-        nombre_completo: cleanNombre,
-        email: cleanEmail,
-        alias_palabras_clave: exactConsignees,
-        palabras_clave_grupo: groupKeywords,
-        activo: true,
-        acceso_rotulos: isSuperadmin ? true : acceso_rotulos === true,
+        ...baseInsertPayload,
+        ...notifPrefs,
       })
       .select()
       .single();
+
+    // Compatibilidad transitoria si aún no se aplicó la migración 017
+    if (clientDbError && (clientDbError as { code?: string }).code === '42703') {
+      const retry = await portalAdmin
+        .from('clientes_portal')
+        .insert(baseInsertPayload)
+        .select()
+        .single();
+      newClient = retry.data;
+      clientDbError = retry.error;
+    }
 
     if (clientDbError || !newClient) {
       console.error('[CrearCliente] Error al registrar en clientes_portal:', clientDbError);

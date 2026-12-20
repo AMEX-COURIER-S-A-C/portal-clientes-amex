@@ -15,6 +15,11 @@ import {
   TibCatalogClient,
   UsuarioInternoItem,
 } from '@/lib/portal/types';
+import {
+  DEFAULT_CLIENT_EMAIL_NOTIF_PREFS,
+  DEFAULT_NIGHTLY_DIGEST_CONFIG,
+  type ClientEmailNotifPrefs,
+} from '@/lib/portal/emailNotifications';
 
 export default function ConfiguracionPage() {
   const router = useRouter();
@@ -35,6 +40,15 @@ export default function ConfiguracionPage() {
   const [newClientKeywordsList, setNewClientKeywordsList] = useState<string[]>([]);
   const [newClientGroupKeywordsList, setNewClientGroupKeywordsList] = useState<string[]>([]);
   const [newClientAccesoRotulos, setNewClientAccesoRotulos] = useState(false);
+  const [newClientNotifRecibido, setNewClientNotifRecibido] = useState<boolean>(
+    DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_recibido
+  );
+  const [newClientNotifEnviado, setNewClientNotifEnviado] = useState<boolean>(
+    DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_enviado
+  );
+  const [newClientNotifEntregado, setNewClientNotifEntregado] = useState<boolean>(
+    DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado
+  );
   const [isCreatingClient, setIsCreatingClient] = useState(false);
   const [createClientSuccess, setCreateClientSuccess] = useState<string | null>(null);
   const [createClientError, setCreateClientError] = useState<string | null>(null);
@@ -48,6 +62,14 @@ export default function ConfiguracionPage() {
   const [clientToReset, setClientToReset] = useState<ClientePortalItem | null>(null);
   const [isTogglingActiveId, setIsTogglingActiveId] = useState<string | null>(null);
   const [isTogglingRotulosId, setIsTogglingRotulosId] = useState<string | null>(null);
+  const [togglingNotifKey, setTogglingNotifKey] = useState<string | null>(null);
+  const [nightlyDigestHora, setNightlyDigestHora] = useState<number>(
+    DEFAULT_NIGHTLY_DIGEST_CONFIG.hora_resumen_nocturno_pe
+  );
+  const [nightlyDigestMinuto, setNightlyDigestMinuto] = useState<0 | 30>(
+    DEFAULT_NIGHTLY_DIGEST_CONFIG.minuto_resumen_nocturno_pe
+  );
+  const [isSavingDigestSchedule, setIsSavingDigestSchedule] = useState(false);
   const [openKeywordsClientId, setOpenKeywordsClientId] = useState<string | null>(null);
   const [keywordsPopoverStyle, setKeywordsPopoverStyle] = useState<KeywordsPopoverStyle | null>(null);
   const keywordsPopoverRef = useRef<HTMLDivElement>(null);
@@ -142,6 +164,18 @@ export default function ConfiguracionPage() {
     fetchClientsList();
     fetchStaffList();
 
+    authFetch('/api/configuracion-notificaciones')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.config) {
+          if (typeof json.config.hora_resumen_nocturno_pe === 'number') {
+            setNightlyDigestHora(json.config.hora_resumen_nocturno_pe);
+          }
+          setNightlyDigestMinuto(json.config.minuto_resumen_nocturno_pe === 30 ? 30 : 0);
+        }
+      })
+      .catch(() => {});
+
     if (totalSystemCount === 0) {
       refreshSystemCount();
     }
@@ -164,6 +198,9 @@ export default function ConfiguracionPage() {
     setNewClientKeywordsList([]);
     setNewClientGroupKeywordsList([]);
     setNewClientAccesoRotulos(false);
+    setNewClientNotifRecibido(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_recibido);
+    setNewClientNotifEnviado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_enviado);
+    setNewClientNotifEntregado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado);
     setCreateClientSuccess(null);
     setCreateClientError(null);
     setIsTibDropdownOpen(false);
@@ -306,6 +343,9 @@ export default function ConfiguracionPage() {
           alias_palabras_clave: exactKeywordsToSubmit,
           palabras_clave_grupo: groupKeywordsToSubmit,
           acceso_rotulos: newClientAccesoRotulos,
+          notif_email_recibido: newClientNotifRecibido,
+          notif_email_enviado: newClientNotifEnviado,
+          notif_email_entregado: newClientNotifEntregado,
         }),
       });
 
@@ -326,6 +366,9 @@ export default function ConfiguracionPage() {
       setNewClientKeywordsList([]);
       setNewClientGroupKeywordsList([]);
       setNewClientAccesoRotulos(false);
+      setNewClientNotifRecibido(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_recibido);
+      setNewClientNotifEnviado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_enviado);
+      setNewClientNotifEntregado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado);
       setIsTibDropdownOpen(false);
 
       fetchClientsList();
@@ -432,6 +475,66 @@ export default function ConfiguracionPage() {
       showToast('error', msg);
     } finally {
       setIsTogglingRotulosId(null);
+    }
+  };
+
+  const handleToggleClientEmailNotif = async (
+    clientId: string,
+    field: keyof ClientEmailNotifPrefs,
+    targetEnabled: boolean
+  ) => {
+    const key = `${clientId}:${field}`;
+    setTogglingNotifKey(key);
+    try {
+      const res = await authFetch('/api/actualizar-notificaciones-cliente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: clientId, [field]: targetEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Error al actualizar alertas de correo');
+      }
+
+      setClientsList((prev) =>
+        prev.map((c) => (c.id === clientId ? { ...c, [field]: targetEnabled } : c))
+      );
+      showToast('success', data.message || 'Preferencia de alertas de correo actualizada.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al actualizar alertas de correo';
+      showToast('error', msg);
+    } finally {
+      setTogglingNotifKey(null);
+    }
+  };
+
+  const handleSaveNightlyDigestSchedule = async (hora: number, minuto: 0 | 30) => {
+    const prevHora = nightlyDigestHora;
+    const prevMinuto = nightlyDigestMinuto;
+    setNightlyDigestHora(hora);
+    setNightlyDigestMinuto(minuto);
+    setIsSavingDigestSchedule(true);
+    try {
+      const res = await authFetch('/api/configuracion-notificaciones', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hora_resumen_nocturno_pe: hora,
+          minuto_resumen_nocturno_pe: minuto,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'No se pudo guardar el horario nocturno');
+      }
+      showToast('success', data.message || 'Horario de resumen nocturno actualizado.');
+    } catch (err: unknown) {
+      setNightlyDigestHora(prevHora);
+      setNightlyDigestMinuto(prevMinuto);
+      const msg = err instanceof Error ? err.message : 'Error al actualizar horario nocturno';
+      showToast('error', msg);
+    } finally {
+      setIsSavingDigestSchedule(false);
     }
   };
 
@@ -584,6 +687,10 @@ export default function ConfiguracionPage() {
         resendingEmail={resendingEmail}
         isTogglingActiveId={isTogglingActiveId}
         isTogglingRotulosId={isTogglingRotulosId}
+        togglingNotifKey={togglingNotifKey}
+        nightlyDigestHora={nightlyDigestHora}
+        nightlyDigestMinuto={nightlyDigestMinuto}
+        isSavingDigestSchedule={isSavingDigestSchedule}
         openKeywordsClientId={openKeywordsClientId}
         tibCatalogSearch={tibCatalogSearch}
         setTibCatalogSearch={setTibCatalogSearch}
@@ -606,6 +713,8 @@ export default function ConfiguracionPage() {
         onRequestResetPassword={(c) => setClientToReset(c)}
         onToggleClientActive={handleToggleClientActive}
         onToggleClientRotulos={handleToggleClientRotulos}
+        onToggleClientEmailNotif={handleToggleClientEmailNotif}
+        onSaveNightlyDigestSchedule={handleSaveNightlyDigestSchedule}
         onRequestDeactivateClient={(c) => setClientToDeactivate(c)}
         onAssignTibClientToPortal={handleAssignTibClientToPortal}
       />
@@ -623,6 +732,14 @@ export default function ConfiguracionPage() {
         setNewClientGroupKeywordsList={setNewClientGroupKeywordsList}
         newClientAccesoRotulos={newClientAccesoRotulos}
         setNewClientAccesoRotulos={setNewClientAccesoRotulos}
+        newClientNotifRecibido={newClientNotifRecibido}
+        setNewClientNotifRecibido={setNewClientNotifRecibido}
+        newClientNotifEnviado={newClientNotifEnviado}
+        setNewClientNotifEnviado={setNewClientNotifEnviado}
+        newClientNotifEntregado={newClientNotifEntregado}
+        setNewClientNotifEntregado={setNewClientNotifEntregado}
+        nightlyDigestHora={nightlyDigestHora}
+        nightlyDigestMinuto={nightlyDigestMinuto}
         isCreatingClient={isCreatingClient}
         createClientSuccess={createClientSuccess}
         createClientError={createClientError}

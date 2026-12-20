@@ -12,10 +12,12 @@ import {
   AlertCircle,
   Ban,
   Plus,
+  Mail,
 } from 'lucide-react';
 import { cleanExactString } from '@/lib/portal/keywords';
 import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
+import { formatPeruTimeLabel } from '@/lib/portal/emailNotifications';
 import { ClientePortalItem, KeywordsPopoverStyle, TibCatalogClient } from '@/lib/portal/types';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
 import TibConsigneeSearchInput from './TibConsigneeSearchInput';
@@ -34,6 +36,14 @@ export interface AdminClientModalsProps {
   setNewClientGroupKeywordsList: React.Dispatch<React.SetStateAction<string[]>>;
   newClientAccesoRotulos: boolean;
   setNewClientAccesoRotulos: React.Dispatch<React.SetStateAction<boolean>>;
+  newClientNotifRecibido: boolean;
+  setNewClientNotifRecibido: React.Dispatch<React.SetStateAction<boolean>>;
+  newClientNotifEnviado: boolean;
+  setNewClientNotifEnviado: React.Dispatch<React.SetStateAction<boolean>>;
+  newClientNotifEntregado: boolean;
+  setNewClientNotifEntregado: React.Dispatch<React.SetStateAction<boolean>>;
+  nightlyDigestHora: number;
+  nightlyDigestMinuto: 0 | 30;
   isCreatingClient: boolean;
   createClientSuccess: string | null;
   createClientError: string | null;
@@ -79,6 +89,14 @@ export default function AdminClientModals({
   setNewClientGroupKeywordsList,
   newClientAccesoRotulos,
   setNewClientAccesoRotulos,
+  newClientNotifRecibido,
+  setNewClientNotifRecibido,
+  newClientNotifEnviado,
+  setNewClientNotifEnviado,
+  newClientNotifEntregado,
+  setNewClientNotifEntregado,
+  nightlyDigestHora,
+  nightlyDigestMinuto,
   isCreatingClient,
   createClientSuccess,
   createClientError,
@@ -820,6 +838,106 @@ export default function AdminClientModals({
                     </span>
                   </span>
                 </label>
+
+                {/* Alertas por correo electrónico (solo Recibido activo por defecto) */}
+                <div
+                  style={{
+                    padding: '11px 14px',
+                    borderRadius: '10px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Mail style={{ width: '14px', height: '14px', color: '#0284c7', flexShrink: 0 }} aria-hidden="true" />
+                    <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
+                      Alertas automáticas por correo
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '5px 10px',
+                        borderRadius: '999px',
+                        backgroundColor: newClientNotifRecibido ? '#fff7ed' : '#ffffff',
+                        border: `1px solid ${newClientNotifRecibido ? '#fdba74' : '#cbd5e1'}`,
+                        color: newClientNotifRecibido ? '#c2410c' : '#475569',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newClientNotifRecibido}
+                        disabled={isCreatingClient}
+                        onChange={(e) => setNewClientNotifRecibido(e.target.checked)}
+                        style={{ width: '14px', height: '14px', accentColor: '#ea580c', cursor: 'pointer' }}
+                      />
+                      <span>Recibido (tiempo real)</span>
+                    </label>
+
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '5px 10px',
+                        borderRadius: '999px',
+                        backgroundColor: newClientNotifEnviado ? '#eff6ff' : '#ffffff',
+                        border: `1px solid ${newClientNotifEnviado ? '#93c5fd' : '#cbd5e1'}`,
+                        color: newClientNotifEnviado ? '#1d4ed8' : '#475569',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newClientNotifEnviado}
+                        disabled={isCreatingClient}
+                        onChange={(e) => setNewClientNotifEnviado(e.target.checked)}
+                        style={{ width: '14px', height: '14px', accentColor: '#2563eb', cursor: 'pointer' }}
+                      />
+                      <span>Enviado (nocturno)</span>
+                    </label>
+
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '5px 10px',
+                        borderRadius: '999px',
+                        backgroundColor: newClientNotifEntregado ? '#ecfdf5' : '#ffffff',
+                        border: `1px solid ${newClientNotifEntregado ? '#86efac' : '#cbd5e1'}`,
+                        color: newClientNotifEntregado ? '#047857' : '#475569',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newClientNotifEntregado}
+                        disabled={isCreatingClient}
+                        onChange={(e) => setNewClientNotifEntregado(e.target.checked)}
+                        style={{ width: '14px', height: '14px', accentColor: '#059669', cursor: 'pointer' }}
+                      />
+                      <span>Entregado (nocturno)</span>
+                    </label>
+                  </div>
+                  <span style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>
+                    Por defecto solo <strong>Recibido</strong> inicia activo. <strong>Enviado</strong> y <strong>Entregado</strong> se consolidan en correos separados a las{' '}
+                    <strong>{formatPeruTimeLabel(nightlyDigestHora, nightlyDigestMinuto)}</strong> (Hora Perú).
+                  </span>
+                </div>
 
                 {/* Simulador de impacto en vivo */}
                 <MatchingPreviewBox

@@ -37,7 +37,7 @@ npm run check:all
 
 # O paso por paso:
 npm run security-check   # Escudo anti-secretos (0 tokens o contraseñas expuestas)
-npm test                 # Suite completa unificada (11 archivos scripts/test-*.mjs)
+npm test                 # Suite completa unificada (12 archivos scripts/test-*.mjs)
 npm run check:worker     # Verificación de sintaxis del demonio VPS
 npm run typecheck        # Chequeo estricto de tipos TypeScript (tsc --noEmit)
 npm run lint             # Análisis estático ESLint 9 (eslint.config.mjs)
@@ -49,6 +49,7 @@ npm run build            # Compilación de producción Next.js 16
 ### Suites de Pruebas Automatizadas (`scripts/test-*.mjs`)
 | Archivo | Cobertura |
 |---|---|
+| `scripts/test-email-notifications.mjs` | Defaults de notificaciones por cliente (`Recibido=true`), validación de horario Perú, disparador diario sin duplicados, priorización de `ENTREGADO` sobre `ENVIADO` en el mismo día, separación en 2 correos y cancelación ante desactivación previa al corte. |
 | `scripts/test-security-hardening.mjs` | Rate limiting (ventana deslizante, buckets duales, `Retry-After`, tope de memoria), CSP activa dev/prod + HSTS, validación anti-enumeración de recuperación y cierre de `/registro`. |
 | `scripts/test-tib-v2.mjs` | Normalización WR/ID, limpieza de `"null"`, mapeo de estados v2, whitelist anti-SSRF, tokens HMAC de tickets, fusión dual v1+v2 y preservación *fail-closed* del demonio. |
 | `scripts/test-matching.mjs` | Coincidencia exacta, siglas de agencia por palabra completa, bloqueo de homónimos (`AMEX BRIGITTE` vs `CORDOVA`) y generador PostgREST. |

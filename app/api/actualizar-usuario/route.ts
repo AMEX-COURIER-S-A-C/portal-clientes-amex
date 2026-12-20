@@ -5,6 +5,7 @@ import { normalizeMatchingRules } from '@/lib/portal/matching';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { getClientKeywords, applyClientScopeFilter } from '@/lib/portal/clientFilter';
 import { cleanExactString } from '@/lib/portal/keywords';
+import { normalizeClientEmailNotifPrefs } from '@/lib/portal/emailNotifications';
 
 export async function GET(req: Request) {
   try {
@@ -65,7 +66,10 @@ export async function GET(req: Request) {
     }
 
     return NextResponse.json({
-      client,
+      client: {
+        ...client,
+        ...normalizeClientEmailNotifPrefs(client),
+      },
       paquetes_vinculados: paquetesCount || 0,
       assigned_consignees: assignedConsignees,
     });
@@ -89,6 +93,9 @@ export async function PUT(req: Request) {
       palabras_clave_grupo,
       activo,
       acceso_rotulos,
+      notif_email_recibido,
+      notif_email_enviado,
+      notif_email_entregado,
     } = body;
 
     if (!id) {
@@ -139,6 +146,15 @@ export async function PUT(req: Request) {
       }
       if (typeof acceso_rotulos === 'boolean') {
         updatePayload.acceso_rotulos = acceso_rotulos;
+      }
+      if (typeof notif_email_recibido === 'boolean') {
+        updatePayload.notif_email_recibido = notif_email_recibido;
+      }
+      if (typeof notif_email_enviado === 'boolean') {
+        updatePayload.notif_email_enviado = notif_email_enviado;
+      }
+      if (typeof notif_email_entregado === 'boolean') {
+        updatePayload.notif_email_entregado = notif_email_entregado;
       }
     }
 

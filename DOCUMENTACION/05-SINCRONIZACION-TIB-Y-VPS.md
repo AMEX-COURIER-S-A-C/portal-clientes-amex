@@ -89,14 +89,16 @@ Implementado de forma idéntica en `lib/portal/matching.ts` y `worker/tib-mirror
 
 ---
 
-## 4. Sistema de Correos Automáticos (Resend)
+## 4. Sistema de Correos Automáticos (Resend) y Resumen Nocturno
 
 - **Remitente corporativo:** `AMEX Courier <notificaciones@sistemaamexcourier.online>`.
-- **Plantillas HTML dedicadas (`lib/email/`):**
-  - `packageReceptionClient.ts` — llegada de paquete a bodega Miami (con foto firmada `/api/foto/...` sin revelar TIB).
-  - `packageFlightClient.ts` — notificación de vuelo (`ENVIADO`, actualmente deshabilitada en el demonio a solicitud operativa, pero preservando la plantilla).
-  - `packageDeliveredClient.ts` — entrega completada (`ENTREGADO`).
-  - `welcomeClient.ts` y `passwordResetClient.ts` — activación de cuenta y restablecimiento de contraseña.
+- **Control granular por cliente (`clientes_portal`, migración `017`):**
+  - `notif_email_recibido` (default **`true`**): correo en **tiempo real** al ingresar el WR en Miami (con fotos firmadas `/api/foto/...` sin revelar TIB).
+  - `notif_email_enviado` (default **`false`**): transiciones futuras a `ENVIADO` encoladas en `cola_notificaciones_diarias` y despachadas en un correo exclusivo nocturno.
+  - `notif_email_entregado` (default **`false`**): transiciones futuras a `ENTREGADO` encoladas en `cola_notificaciones_diarias` y despachadas en un correo exclusivo nocturno separado.
+- **Bucle Nocturno Configurable (`portal_notificaciones_config`):**
+  - Hora global en calendario Perú (`America/Lima`, UTC-5, default **`22:00`**) editable por Superadmin / Gerencia desde `/configuracion`.
+  - Al llegar la hora de corte una vez por día, el VPS fuerza un **barrido completo previo**, revalida permisos/preferencias en vivo (cancelando filas si se desactivó el cliente o el estado), prioriza el estado final del día (si un mismo WR pasó a `ENVIADO` y `ENTREGADO`, solo aparece en `ENTREGADO` y marca `ENVIADO` como `SUPERADO`) y despacha **2 correos separados por estado** (`En vuelo` y `Entregados`).
 - **Protección Anti-Ráfaga y Anti-Duplicados:**
   - Pausas dosificadas (`1.2s` entre destinatarios distintos, `2.0s` al mismo destinatario) para evitar *greylisting* en Gmail.
-  - Al reiniciar el VPS, `recoverMissedNotificationsOnStartup` cruza contra `portal_eventos_uso` (`tipo_evento = 'EMAIL_ENVIADO'`, últimos `7` días) y consolida en un solo correo si un cliente tiene `>= 2` paquetes pendientes dentro de la ventana de `5` días, garantizando **cero correos duplicados**.
+  - Al reiniciar el VPS, `recoverMissedNotificationsOnStartup` recupera únicamente alertas `RECIBIDO` pendientes de clientes con `notif_email_recibido = true`, mientras `ENVIADO`/`ENTREGADO` persisten de forma idempotente en `cola_notificaciones_diarias`.

@@ -34,6 +34,9 @@ export interface ClientePortalItem {
   paquetes_estimados?: number | null;
   activo: boolean;
   acceso_rotulos?: boolean;
+  notif_email_recibido?: boolean;
+  notif_email_enviado?: boolean;
+  notif_email_entregado?: boolean;
   password_establecido?: boolean;
   ultimo_acceso?: string | null;
   invitado_en?: string | null;

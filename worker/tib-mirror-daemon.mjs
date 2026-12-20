@@ -140,6 +140,42 @@ export function getLimaHour(nowMs = Date.now()) {
   return new Date(nowMs - 5 * 3600 * 1000).getUTCHours();
 }
 
+export function getPeruDateTimePartsDaemon(nowMs = Date.now()) {
+  const peru = new Date(nowMs - 5 * 3600 * 1000);
+  const year = peru.getUTCFullYear();
+  const month = String(peru.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(peru.getUTCDate()).padStart(2, '0');
+  const hour = peru.getUTCHours();
+  const minute = peru.getUTCMinutes();
+  return {
+    dateKey: `${year}-${month}-${day}`,
+    hour,
+    minute,
+    minutesSinceMidnight: hour * 60 + minute,
+  };
+}
+
+export function shouldRunNightlyDigestDaemon(config, nowMs = Date.now()) {
+  const { dateKey, minutesSinceMidnight } = getPeruDateTimePartsDaemon(nowMs);
+  const hora =
+    typeof config?.hora_resumen_nocturno_pe === 'number'
+      ? config.hora_resumen_nocturno_pe
+      : parseInt(process.env.DAILY_DIGEST_HOUR_PE || '22', 10);
+  const minuto = config?.minuto_resumen_nocturno_pe === 30 ? 30 : 0;
+  const targetMinutes = hora * 60 + minuto;
+
+  if (config?.ultimo_resumen_fecha_pe === dateKey) {
+    return { shouldRun: false, todayPeru: dateKey, hora, minuto };
+  }
+
+  return {
+    shouldRun: minutesSinceMidnight >= targetMinutes,
+    todayPeru: dateKey,
+    hora,
+    minuto,
+  };
+}
+
 export function getAdaptiveMirrorIntervalMs(nowMs = Date.now()) {
   const limaHour = getLimaHour(nowMs);
   if (limaHour >= 0 && limaHour < 6) {
@@ -893,6 +929,7 @@ async function logEmailSentToTelemetry(toEmail, subject, meta = {}) {
       tipo_evento: 'EMAIL_ENVIADO',
       detalles: {
         asunto: subject,
+        estado_notificado: meta.estadoNotificado || undefined,
         wr: meta.wr || undefined,
         wrs: Array.isArray(meta.wrs) && meta.wrs.length > 0 ? meta.wrs : undefined,
         cantidad_paquetes: meta.wrs ? meta.wrs.length : undefined,
@@ -909,12 +946,21 @@ async function logEmailSentToTelemetry(toEmail, subject, meta = {}) {
 }
 
 /**
- * Envía un correo mediante Resend verificando la respuesta ({ data, error }) antes de registrar telemetría.
+ * Envía un correo mediante Resend verificando la respuesta ({ data, error }) y devuelve { ok, resendId }.
  */
-async function sendResendAndTrack({ to, subject, html, wr = null, wrs = null, origen = 'TIB Mirror Daemon VPS', tag = 'EMAIL' }) {
+async function sendResendWithResult({
+  to,
+  subject,
+  html,
+  wr = null,
+  wrs = null,
+  estadoNotificado = null,
+  origen = 'TIB Mirror Daemon VPS',
+  tag = 'EMAIL',
+}) {
   if (!resend) {
     console.warn(`[NOTIFICACIÓN] Resend no configurado. Omitiendo email a ${to}`);
-    return false;
+    return { ok: false, resendId: null };
   }
 
   try {
@@ -927,15 +973,29 @@ async function sendResendAndTrack({ to, subject, html, wr = null, wrs = null, or
 
     if (error || !data?.id) {
       console.error(`[NOTIFICACIÓN ❌] Error Resend '${tag}' a ${to}:`, error?.message || 'Sin ID de confirmación');
-      return false;
+      return { ok: false, resendId: null };
     }
 
-    await logEmailSentToTelemetry(to, subject, { wr, wrs, resendId: data.id, origen });
-    return true;
+    await logEmailSentToTelemetry(to, subject, {
+      wr,
+      wrs,
+      estadoNotificado,
+      resendId: data.id,
+      origen,
+    });
+    return { ok: true, resendId: data.id };
   } catch (err) {
     console.error(`[NOTIFICACIÓN ❌] Excepción al enviar '${tag}' a ${to}:`, err.message);
-    return false;
+    return { ok: false, resendId: null };
   }
+}
+
+/**
+ * Envía un correo mediante Resend verificando la respuesta ({ data, error }) antes de registrar telemetría.
+ */
+async function sendResendAndTrack(opts) {
+  const res = await sendResendWithResult(opts);
+  return res.ok;
 }
 
 /**
@@ -951,7 +1011,7 @@ async function notifyClientNewPackage(email, nombreCompleto, wr, tracking, pesoK
     const trackingText = tracking && tracking !== '—' ? tracking : 'Sin Tracking Asignado';
     const pesoText = pesoKg != null && pesoKg > 0 ? `${Number(pesoKg).toFixed(2)} kg` : 'Por registrar';
     const tipoText = tipoEmpaque || 'Caja / Paquete';
-    const portalUrl = 'https://clientes.sistemaamexcourier.online/clientes';
+    const portalUrl = `${PHOTO_PORTAL_BASE_URL}/warehouse`;
     const cleanConsignee = consignatario || nombreCompleto;
 
     const htmlContent = `
@@ -1069,6 +1129,7 @@ async function notifyClientNewPackage(email, nombreCompleto, wr, tracking, pesoK
       html: htmlContent,
       wr,
       wrs: [wr],
+      estadoNotificado: 'RECIBIDO',
       tag: 'RECIBIDO',
     });
 
@@ -1160,16 +1221,17 @@ async function notifyClientConsolidatedPackages(email, nombreCompleto, items, or
   return sent;
 }
 
-async function notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pesoKg) {
+async function notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pesoKg, consignatario = null) {
   if (!resend) {
     console.warn(`[NOTIFICACIÓN] Resend no configurado. Omitiendo email a ${email}`);
-    return;
+    return { ok: false, resendId: null };
   }
 
   try {
     const trackingText = tracking && tracking !== '—' ? tracking : 'Sin Tracking Asignado';
     const pesoText = pesoKg != null && pesoKg > 0 ? `${Number(pesoKg).toFixed(2)} kg` : null;
-    const portalUrl = 'https://clientes.sistemaamexcourier.online/clientes';
+    const cleanConsignee = consignatario || nombreCompleto;
+    const portalUrl = `${PHOTO_PORTAL_BASE_URL}/warehouse`;
 
     const htmlContent = `
 <!DOCTYPE html>
@@ -1195,27 +1257,33 @@ async function notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pe
           </tr>
           <tr>
             <td style="padding: 32px 30px 24px 30px;">
-              <p style="margin: 0 0 16px 0; font-size: 15px; color: #334155;">Hola <strong>${nombreCompleto}</strong>,</p>
+              <p style="margin: 0 0 16px 0; font-size: 15px; color: #334155;">Hola <strong>${escapeHtml(nombreCompleto)}</strong>,</p>
               <p style="margin: 0 0 20px 0; font-size: 14px; color: #475569;">Te confirmamos que tu paquete ya despegó y se encuentra en tránsito internacional hacia Lima:</p>
               
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 24px;">
                 <tr>
                   <td style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0;">
                     <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Número de Warehouse (WR)</span>
-                    <div style="font-size: 17px; font-weight: 900; color: #0284c7; font-family: monospace; margin-top: 2px;">${wr}</div>
+                    <div style="font-size: 17px; font-weight: 900; color: #0284c7; font-family: monospace; margin-top: 2px;">${escapeHtml(wr)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0;">
+                    <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Consignatario / Destinatario</span>
+                    <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">${escapeHtml(cleanConsignee)}</div>
                   </td>
                 </tr>
                 <tr>
                   <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0;">
                     <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Número de Tracking Original</span>
-                    <div style="font-size: 13.5px; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 2px;">${trackingText}</div>
+                    <div style="font-size: 13.5px; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 2px;">${escapeHtml(trackingText)}</div>
                   </td>
                 </tr>
                 ${pesoText ? `
                 <tr>
                   <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0;">
                     <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Peso Registrado</span>
-                    <div style="font-size: 14px; font-weight: 800; color: #1e293b; margin-top: 2px;">${pesoText}</div>
+                    <div style="font-size: 14px; font-weight: 800; color: #1e293b; margin-top: 2px;">${escapeHtml(pesoText)}</div>
                   </td>
                 </tr>` : ''}
                 <tr>
@@ -1245,37 +1313,150 @@ async function notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pe
 </html>`;
 
     const emailSubject2 = `✈️ ¡Tu paquete va en camino a Lima! [${wr}]`;
-    const sent = await sendResendAndTrack({
+    const res = await sendResendWithResult({
       to: email,
       subject: emailSubject2,
       html: htmlContent,
       wr,
       wrs: [wr],
+      estadoNotificado: 'ENVIADO',
+      origen: 'TIB Mirror Daemon VPS (Resumen Nocturno)',
       tag: 'EN VUELO',
     });
 
-    if (sent) {
+    if (res.ok) {
       console.log(`[NOTIFICACIÓN ✅] Email 'EN VUELO' enviado a ${email} para el paquete ${wr}`);
     }
-    return sent;
+    return res;
   } catch (err) {
     console.error(`[NOTIFICACIÓN ❌] Error al enviar email 'EN VUELO' a ${email}:`, err.message);
-    return false;
+    return { ok: false, resendId: null };
   }
+}
+
+/**
+ * Resumen nocturno exclusivo para múltiples paquetes pasados a ENVIADO (En Vuelo).
+ */
+async function notifyClientConsolidatedFlightPackages(email, nombreCompleto, items) {
+  if (!Array.isArray(items) || items.length === 0) return { ok: false, resendId: null };
+  if (items.length === 1) {
+    const it = items[0];
+    return notifyClientFlightPackage(
+      email,
+      nombreCompleto,
+      it.numero_recibo_bodega,
+      it.tracking,
+      it.peso_kg,
+      it.nombre_consignatario
+    );
+  }
+
+  const portalUrl = `${PHOTO_PORTAL_BASE_URL}/warehouse`;
+  const wrs = items.map((it) => it.numero_recibo_bodega);
+  const rowsHtml = items
+    .map((it, idx) => {
+      const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+      const trackText = it.tracking && it.tracking !== '—' ? escapeHtml(it.tracking) : 'Sin tracking';
+      const weightText = Number(it.peso_kg) > 0 ? `${Number(it.peso_kg).toFixed(2)} kg` : 'Por reg.';
+      const consigneeText = escapeHtml(it.nombre_consignatario || nombreCompleto);
+      return `
+        <tr style="background-color:${bg};border-bottom:1px solid #e2e8f0;">
+          <td style="padding:10px 12px;font-family:monospace;font-size:12.5px;font-weight:800;color:#0284c7;white-space:nowrap;">${escapeHtml(it.numero_recibo_bodega)}</td>
+          <td style="padding:10px 12px;font-size:12px;font-weight:700;color:#0f172a;">${consigneeText}</td>
+          <td style="padding:10px 12px;font-family:monospace;font-size:11.5px;color:#334155;">${trackText}</td>
+          <td style="padding:10px 12px;font-size:12px;font-weight:700;color:#1e293b;white-space:nowrap;text-align:right;">${weightText}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Resumen de Paquetes en Vuelo - AMEX Courier</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0b1329;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0b1329;padding:36px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,0.35);max-width:640px;width:100%;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#1e2229 0%,#0f172a 55%,#0284c7 100%);padding:34px 28px;text-align:center;border-bottom:3px solid #0284c7;">
+              <img src="https://www.sistemaamexcourier.online/images/logo-amex-clean.png" alt="AMEX Courier" width="160" style="display:block;margin:0 auto 14px auto;" />
+              <span style="display:inline-block;background:rgba(2,132,199,0.25);border:1px solid rgba(2,132,199,0.5);color:#bae6fd;padding:4px 14px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-bottom:12px;">
+                ✈️ Resumen Diario • En Vuelo a Lima
+              </span>
+              <h1 style="color:#ffffff;margin:0;font-size:22px;font-weight:900;">${items.length} paquetes van en camino a Perú</h1>
+              <p style="color:#cbd5e1;margin:8px 0 0 0;font-size:13.5px;">Consolidado de tus envíos despachados desde Miami durante el día.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 24px 22px 24px;">
+              <p style="margin:0 0 14px 0;font-size:15px;color:#334155;">Hola <strong>${escapeHtml(nombreCompleto)}</strong>,</p>
+              <p style="margin:0 0 18px 0;font-size:13.5px;color:#475569;line-height:1.55;">
+                Te compartimos el resumen de tus <strong>${items.length} paquetes</strong> que pasaron a estado <strong>EN VUELO</strong> hoy:
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;border-collapse:collapse;">
+                <thead>
+                  <tr style="background-color:#f1f5f9;border-bottom:1px solid #cbd5e1;">
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:left;">WR</th>
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:left;">Consignatario</th>
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:left;">Tracking</th>
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:right;">Peso</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+              <div style="text-align:center;margin:26px 0 8px 0;">
+                <a href="${portalUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 34px;font-size:14px;font-weight:800;color:#ffffff;background:linear-gradient(135deg,#0284c7 0%,#0369a1 100%);text-decoration:none;border-radius:8px;">
+                  Rastrear todos en mi Portal →
+                </a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f8fafc;padding:18px 24px;text-align:center;border-top:1px solid #e2e8f0;">
+              <p style="margin:0;font-size:11.5px;font-weight:700;color:#475569;">AMEX Courier S.A.C. • Tu conexión directa Miami - Lima</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const subject = `✈️ Resumen diario: ${items.length} paquetes van en camino a Lima`;
+  const res = await sendResendWithResult({
+    to: email,
+    subject,
+    html: htmlContent,
+    wr: null,
+    wrs,
+    estadoNotificado: 'ENVIADO',
+    origen: 'TIB Mirror Daemon VPS (Resumen Nocturno)',
+    tag: 'RESUMEN ENVIADO',
+  });
+  if (res.ok) {
+    console.log(`[NOTIFICACIÓN ✅] Resumen nocturno 'ENVIADO' (${items.length} WRs) enviado a ${email}`);
+  }
+  return res;
 }
 
 /**
  * Notificación ultra-concisa por correo con Resend al cliente cuando su paquete ha sido entregado (ENTREGADO)
  */
-async function notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking) {
+async function notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking, consignatario = null) {
   if (!resend) {
     console.warn(`[NOTIFICACIÓN] Resend no configurado. Omitiendo email a ${email}`);
-    return;
+    return { ok: false, resendId: null };
   }
 
   try {
     const trackingText = tracking && tracking !== '—' ? tracking : 'Sin Tracking Asignado';
-    const portalUrl = 'https://clientes.sistemaamexcourier.online/clientes';
+    const cleanConsignee = consignatario || nombreCompleto;
+    const portalUrl = `${PHOTO_PORTAL_BASE_URL}/warehouse`;
 
     const htmlContent = `
 <!DOCTYPE html>
@@ -1301,20 +1482,26 @@ async function notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking)
           </tr>
           <tr>
             <td style="padding: 32px 30px 24px 30px;">
-              <p style="margin: 0 0 16px 0; font-size: 15px; color: #334155;">Hola <strong>${nombreCompleto}</strong>,</p>
+              <p style="margin: 0 0 16px 0; font-size: 15px; color: #334155;">Hola <strong>${escapeHtml(nombreCompleto)}</strong>,</p>
               <p style="margin: 0 0 20px 0; font-size: 14px; color: #475569;">Te confirmamos que la entrega de tu paquete ha sido efectuada exitosamente:</p>
               
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 24px;">
                 <tr>
                   <td style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0;">
                     <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Número de Warehouse (WR)</span>
-                    <div style="font-size: 17px; font-weight: 900; color: #059669; font-family: monospace; margin-top: 2px;">${wr}</div>
+                    <div style="font-size: 17px; font-weight: 900; color: #059669; font-family: monospace; margin-top: 2px;">${escapeHtml(wr)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0;">
+                    <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Consignatario / Destinatario</span>
+                    <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">${escapeHtml(cleanConsignee)}</div>
                   </td>
                 </tr>
                 <tr>
                   <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0;">
                     <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b;">Número de Tracking Original</span>
-                    <div style="font-size: 13.5px; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 2px;">${trackingText}</div>
+                    <div style="font-size: 13.5px; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 2px;">${escapeHtml(trackingText)}</div>
                   </td>
                 </tr>
                 <tr>
@@ -1344,23 +1531,134 @@ async function notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking)
 </html>`;
 
     const emailSubject3 = `✅ ¡Tu paquete ha sido entregado! [${wr}]`;
-    const sent = await sendResendAndTrack({
+    const res = await sendResendWithResult({
       to: email,
       subject: emailSubject3,
       html: htmlContent,
       wr,
       wrs: [wr],
+      estadoNotificado: 'ENTREGADO',
+      origen: 'TIB Mirror Daemon VPS (Resumen Nocturno)',
       tag: 'ENTREGADO',
     });
 
-    if (sent) {
+    if (res.ok) {
       console.log(`[NOTIFICACIÓN ✅] Email 'ENTREGADO' enviado a ${email} para el paquete ${wr}`);
     }
-    return sent;
+    return res;
   } catch (err) {
     console.error(`[NOTIFICACIÓN ❌] Error al enviar email 'ENTREGADO' a ${email}:`, err.message);
-    return false;
+    return { ok: false, resendId: null };
   }
+}
+
+/**
+ * Resumen nocturno exclusivo para múltiples paquetes pasados a ENTREGADO.
+ */
+async function notifyClientConsolidatedDeliveredPackages(email, nombreCompleto, items) {
+  if (!Array.isArray(items) || items.length === 0) return { ok: false, resendId: null };
+  if (items.length === 1) {
+    const it = items[0];
+    return notifyClientDeliveredPackage(
+      email,
+      nombreCompleto,
+      it.numero_recibo_bodega,
+      it.tracking,
+      it.nombre_consignatario
+    );
+  }
+
+  const portalUrl = `${PHOTO_PORTAL_BASE_URL}/warehouse`;
+  const wrs = items.map((it) => it.numero_recibo_bodega);
+  const rowsHtml = items
+    .map((it, idx) => {
+      const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+      const trackText = it.tracking && it.tracking !== '—' ? escapeHtml(it.tracking) : 'Sin tracking';
+      const weightText = Number(it.peso_kg) > 0 ? `${Number(it.peso_kg).toFixed(2)} kg` : 'Por reg.';
+      const consigneeText = escapeHtml(it.nombre_consignatario || nombreCompleto);
+      return `
+        <tr style="background-color:${bg};border-bottom:1px solid #e2e8f0;">
+          <td style="padding:10px 12px;font-family:monospace;font-size:12.5px;font-weight:800;color:#059669;white-space:nowrap;">${escapeHtml(it.numero_recibo_bodega)}</td>
+          <td style="padding:10px 12px;font-size:12px;font-weight:700;color:#0f172a;">${consigneeText}</td>
+          <td style="padding:10px 12px;font-family:monospace;font-size:11.5px;color:#334155;">${trackText}</td>
+          <td style="padding:10px 12px;font-size:12px;font-weight:700;color:#1e293b;white-space:nowrap;text-align:right;">${weightText}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Resumen de Paquetes Entregados - AMEX Courier</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0b1329;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0b1329;padding:36px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,0.35);max-width:640px;width:100%;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#1e2229 0%,#0f172a 55%,#059669 100%);padding:34px 28px;text-align:center;border-bottom:3px solid #059669;">
+              <img src="https://www.sistemaamexcourier.online/images/logo-amex-clean.png" alt="AMEX Courier" width="160" style="display:block;margin:0 auto 14px auto;" />
+              <span style="display:inline-block;background:rgba(5,150,105,0.25);border:1px solid rgba(5,150,105,0.5);color:#a7f3d0;padding:4px 14px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-bottom:12px;">
+                ✅ Resumen Diario • Entregas Completadas
+              </span>
+              <h1 style="color:#ffffff;margin:0;font-size:22px;font-weight:900;">${items.length} paquetes han sido entregados</h1>
+              <p style="color:#cbd5e1;margin:8px 0 0 0;font-size:13.5px;">Consolidado de tus entregas finalizadas durante el día.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 24px 22px 24px;">
+              <p style="margin:0 0 14px 0;font-size:15px;color:#334155;">Hola <strong>${escapeHtml(nombreCompleto)}</strong>,</p>
+              <p style="margin:0 0 18px 0;font-size:13.5px;color:#475569;line-height:1.55;">
+                Te confirmamos la entrega satisfactoria de tus <strong>${items.length} paquetes</strong> registrados hoy como <strong>ENTREGADOS</strong>:
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;border-collapse:collapse;">
+                <thead>
+                  <tr style="background-color:#f1f5f9;border-bottom:1px solid #cbd5e1;">
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:left;">WR</th>
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:left;">Consignatario</th>
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:left;">Tracking</th>
+                    <th style="padding:9px 12px;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;text-align:right;">Peso</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+              <div style="text-align:center;margin:26px 0 8px 0;">
+                <a href="${portalUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 34px;font-size:14px;font-weight:800;color:#ffffff;background:linear-gradient(135deg,#059669 0%,#047857 100%);text-decoration:none;border-radius:8px;">
+                  Ver historial en mi Portal →
+                </a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f8fafc;padding:18px 24px;text-align:center;border-top:1px solid #e2e8f0;">
+              <p style="margin:0;font-size:11.5px;font-weight:700;color:#475569;">AMEX Courier S.A.C. • Tu conexión directa Miami - Lima</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const subject = `✅ Resumen diario: ${items.length} paquetes han sido entregados`;
+  const res = await sendResendWithResult({
+    to: email,
+    subject,
+    html: htmlContent,
+    wr: null,
+    wrs,
+    estadoNotificado: 'ENTREGADO',
+    origen: 'TIB Mirror Daemon VPS (Resumen Nocturno)',
+    tag: 'RESUMEN ENTREGADO',
+  });
+  if (res.ok) {
+    console.log(`[NOTIFICACIÓN ✅] Resumen nocturno 'ENTREGADO' (${items.length} WRs) enviado a ${email}`);
+  }
+  return res;
 }
 
 /**
@@ -1466,9 +1764,115 @@ export function buildLiveClientRulesMap(clientesRows = []) {
       nombreCompleto: c.nombre_completo || 'Cliente AMEX',
       exactSet,
       groupRegexes,
+      notifEmailRecibido: c.notif_email_recibido !== false,
+      notifEmailEnviado: c.notif_email_enviado === true,
+      notifEmailEntregado: c.notif_email_entregado === true,
     });
   }
   return map;
+}
+
+export function clientWantsStatusEmail(liveRulesMap, rawEmail, statusTib) {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  const entry = liveRulesMap.get(email);
+  if (!entry) return false;
+  const st = String(statusTib || '').toUpperCase();
+  if (st === 'RECIBIDO') return entry.notifEmailRecibido !== false;
+  if (st === 'ENVIADO') return entry.notifEmailEnviado === true;
+  if (st === 'ENTREGADO') return entry.notifEmailEntregado === true;
+  return false;
+}
+
+/**
+ * Planifica de forma pura el despacho nocturno a partir de las filas PENDIENTE de
+ * `cola_notificaciones_diarias` y las reglas en vivo de `clientes_portal`:
+ * - Cancela filas si el cliente está inactivo, perdió el consignatario o apagó el estado.
+ * - Prioriza estado final del día: si un WR tiene ENVIADO y ENTREGADO pendientes para el
+ *   mismo cliente, marca ENVIADO como SUPERADO y lo reporta únicamente en ENTREGADO.
+ * - Genera correos separados por estado (uno para ENVIADO y otro para ENTREGADO).
+ */
+export function planNightlyDigestDispatch(pendingRows = [], liveRulesMap = new Map()) {
+  const cancelIds = [];
+  const supersededIds = [];
+  const byClient = new Map();
+
+  for (const row of pendingRows || []) {
+    const email = String(row?.usuario_email || '').trim().toLowerCase();
+    const estado = String(row?.estado_objetivo || '').trim().toUpperCase();
+    const wr = String(row?.numero_recibo_bodega || '').trim().toUpperCase();
+
+    if (!email || !wr || (estado !== 'ENVIADO' && estado !== 'ENTREGADO')) {
+      if (row?.id) cancelIds.push(row.id);
+      continue;
+    }
+
+    const wantsStatus = clientWantsStatusEmail(liveRulesMap, email, estado);
+    const matchesConsignee = row.nombre_consignatario
+      ? clientMatchesConsigneeLive(liveRulesMap, email, row.nombre_consignatario)
+      : liveRulesMap.has(email);
+
+    if (!wantsStatus || !matchesConsignee) {
+      if (row?.id) cancelIds.push(row.id);
+      continue;
+    }
+
+    if (!byClient.has(email)) {
+      byClient.set(email, {
+        nombreCompleto: liveRulesMap.get(email)?.nombreCompleto || 'Cliente AMEX',
+        enviado: [],
+        entregado: [],
+      });
+    }
+    const bucket = byClient.get(email);
+    if (estado === 'ENTREGADO') {
+      bucket.entregado.push(row);
+    } else {
+      bucket.enviado.push(row);
+    }
+  }
+
+  const dispatches = [];
+  for (const [email, bucket] of byClient.entries()) {
+    const deliveredWrSet = new Set(
+      bucket.entregado.map((r) => String(r.numero_recibo_bodega || '').trim().toUpperCase())
+    );
+
+    const activeEnviado = [];
+    for (const row of bucket.enviado) {
+      const wr = String(row.numero_recibo_bodega || '').trim().toUpperCase();
+      if (deliveredWrSet.has(wr)) {
+        if (row.id) supersededIds.push(row.id);
+      } else {
+        activeEnviado.push(row);
+      }
+    }
+
+    activeEnviado.sort((a, b) =>
+      String(a.numero_recibo_bodega || '').localeCompare(String(b.numero_recibo_bodega || ''))
+    );
+    bucket.entregado.sort((a, b) =>
+      String(a.numero_recibo_bodega || '').localeCompare(String(b.numero_recibo_bodega || ''))
+    );
+
+    if (activeEnviado.length > 0) {
+      dispatches.push({
+        email,
+        nombreCompleto: bucket.nombreCompleto,
+        estado: 'ENVIADO',
+        items: activeEnviado,
+      });
+    }
+    if (bucket.entregado.length > 0) {
+      dispatches.push({
+        email,
+        nombreCompleto: bucket.nombreCompleto,
+        estado: 'ENTREGADO',
+        items: bucket.entregado,
+      });
+    }
+  }
+
+  return { cancelIds, supersededIds, dispatches };
 }
 
 export function clientMatchesConsigneeLive(liveRulesMap, rawEmail, rawConsignee) {
@@ -1495,16 +1899,202 @@ async function fetchFreshActiveClientRulesForEmails(sbClient, emails = []) {
   );
   if (uniqueEmails.length === 0) return new Map();
 
-  const { data, error } = await sbClient
+  let { data, error } = await sbClient
     .from('clientes_portal')
-    .select('email, nombre_completo, activo, alias_palabras_clave, palabras_clave_grupo')
+    .select(
+      'email, nombre_completo, activo, alias_palabras_clave, palabras_clave_grupo, notif_email_recibido, notif_email_enviado, notif_email_entregado'
+    )
     .in('email', uniqueEmails)
     .eq('activo', true);
+
+  if (error && error.code === '42703') {
+    const fallback = await sbClient
+      .from('clientes_portal')
+      .select('email, nombre_completo, activo, alias_palabras_clave, palabras_clave_grupo')
+      .in('email', uniqueEmails)
+      .eq('activo', true);
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(`No se pudo re-validar clientes_portal antes de enviar correos: ${error.message}`);
   }
   return buildLiveClientRulesMap(data || []);
+}
+
+async function fetchNightlyDigestConfigSafe(sbClient) {
+  const fallback = {
+    hora_resumen_nocturno_pe: parseInt(process.env.DAILY_DIGEST_HOUR_PE || '22', 10),
+    minuto_resumen_nocturno_pe: 0,
+    ultimo_resumen_fecha_pe: null,
+    available: false,
+  };
+  try {
+    const { data, error } = await sbClient
+      .from('portal_notificaciones_config')
+      .select('hora_resumen_nocturno_pe, minuto_resumen_nocturno_pe, ultimo_resumen_fecha_pe')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        return fallback;
+      }
+      console.warn(`[TIB-MIRROR ⚠️] Error leyendo portal_notificaciones_config: ${error.message}`);
+      return fallback;
+    }
+
+    return {
+      hora_resumen_nocturno_pe:
+        typeof data?.hora_resumen_nocturno_pe === 'number'
+          ? data.hora_resumen_nocturno_pe
+          : fallback.hora_resumen_nocturno_pe,
+      minuto_resumen_nocturno_pe: data?.minuto_resumen_nocturno_pe === 30 ? 30 : 0,
+      ultimo_resumen_fecha_pe: data?.ultimo_resumen_fecha_pe || null,
+      available: true,
+    };
+  } catch (err) {
+    console.warn(`[TIB-MIRROR ⚠️] Excepción leyendo portal_notificaciones_config: ${err.message}`);
+    return fallback;
+  }
+}
+
+async function enqueueNightlyNotificationRows(sbClient, rows = []) {
+  if (!Array.isArray(rows) || rows.length === 0) return 0;
+
+  // Deduplicar en memoria antes de enviar a Supabase
+  const uniqueMap = new Map();
+  for (const r of rows) {
+    const key = `${r.usuario_email}|${r.numero_recibo_bodega}|${r.estado_objetivo}`;
+    uniqueMap.set(key, r);
+  }
+  const payload = Array.from(uniqueMap.values());
+
+  let queued = 0;
+  const CHUNK_SIZE = 250;
+  for (let i = 0; i < payload.length; i += CHUNK_SIZE) {
+    const chunk = payload.slice(i, i + CHUNK_SIZE);
+    const { error } = await sbClient
+      .from('cola_notificaciones_diarias')
+      .upsert(chunk, {
+        onConflict: 'usuario_email,numero_recibo_bodega,estado_objetivo',
+        ignoreDuplicates: true,
+      });
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        console.warn('[TIB-MIRROR ⚠️] Tabla cola_notificaciones_diarias no existe aún (aplicar migración 017).');
+        return 0;
+      }
+      console.error('[TIB-MIRROR ❌] Error encolando alertas nocturnas:', error.message);
+    } else {
+      queued += chunk.length;
+    }
+  }
+
+  if (queued > 0) {
+    console.log(`[TIB-MIRROR 🌙] Encolado(s) ${queued} evento(s) ENVIADO/ENTREGADO para el resumen nocturno.`);
+  }
+  return queued;
+}
+
+async function markNightlyQueueStatus(sbClient, ids = [], estadoCola, resendId = null) {
+  if (!Array.isArray(ids) || ids.length === 0) return;
+  const nowIso = new Date().toISOString();
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + CHUNK_SIZE);
+    const updatePayload = {
+      estado_cola: estadoCola,
+      procesado_en: nowIso,
+    };
+    if (resendId) updatePayload.resend_id = resendId;
+    const { error } = await sbClient
+      .from('cola_notificaciones_diarias')
+      .update(updatePayload)
+      .in('id', chunk);
+    if (error) {
+      console.warn(`[TIB-MIRROR ⚠️] Error actualizando cola_notificaciones_diarias (${estadoCola}): ${error.message}`);
+    }
+  }
+}
+
+async function dispatchNightlyDigestQueue(sbClient, todayPeru) {
+  const { data: pendingRows, error } = await sbClient
+    .from('cola_notificaciones_diarias')
+    .select('id, usuario_email, numero_recibo_bodega, estado_objetivo, nombre_consignatario, tracking, peso_kg, tipo_empaque, detectado_en')
+    .eq('estado_cola', 'PENDIENTE')
+    .order('detectado_en', { ascending: true })
+    .limit(5000);
+
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      return 0;
+    }
+    console.error(`[TIB-MIRROR ❌ Nocturno] Error leyendo cola_notificaciones_diarias: ${error.message}`);
+    return 0;
+  }
+
+  const rows = pendingRows || [];
+  let sentCount = 0;
+
+  if (rows.length > 0) {
+    const emails = rows.map((r) => r.usuario_email);
+    let liveRulesMap;
+    try {
+      liveRulesMap = await fetchFreshActiveClientRulesForEmails(sbClient, emails);
+    } catch (revalErr) {
+      console.warn(`[TIB-MIRROR ⚠️ Nocturno] ${revalErr.message}. Se reintentará en el próximo ciclo.`);
+      return 0;
+    }
+
+    const plan = planNightlyDigestDispatch(rows, liveRulesMap);
+    if (plan.cancelIds.length > 0) {
+      await markNightlyQueueStatus(sbClient, plan.cancelIds, 'CANCELADO');
+    }
+    if (plan.supersededIds.length > 0) {
+      await markNightlyQueueStatus(sbClient, plan.supersededIds, 'SUPERADO');
+    }
+
+    if (plan.dispatches.length > 0) {
+      console.log(
+        `[TIB-MIRROR 🌙] Despachando ${plan.dispatches.length} correo(s) nocturno(s) separados por estado (fecha Perú ${todayPeru})...`
+      );
+      for (let i = 0; i < plan.dispatches.length; i++) {
+        const job = plan.dispatches[i];
+        const res =
+          job.estado === 'ENTREGADO'
+            ? await notifyClientConsolidatedDeliveredPackages(job.email, job.nombreCompleto, job.items)
+            : await notifyClientConsolidatedFlightPackages(job.email, job.nombreCompleto, job.items);
+
+        if (res.ok) {
+          sentCount++;
+          const jobIds = job.items.map((it) => it.id).filter(Boolean);
+          await markNightlyQueueStatus(sbClient, jobIds, 'ENVIADO', res.resendId);
+        }
+
+        if (i < plan.dispatches.length - 1) {
+          const nextEmail = plan.dispatches[i + 1]?.email;
+          const pauseMs = nextEmail && nextEmail === job.email ? 2000 : 1200;
+          await sleep(pauseMs);
+        }
+      }
+    }
+  } else {
+    console.log(`[TIB-MIRROR 🌙] Corte nocturno (${todayPeru}): sin cambios pendientes de Enviado/Entregado.`);
+  }
+
+  // Registrar el corte diario ejecutado para no repetirlo el mismo día Lima
+  const { error: cfgUpdErr } = await sbClient
+    .from('portal_notificaciones_config')
+    .update({ ultimo_resumen_fecha_pe: todayPeru })
+    .eq('id', 1);
+  if (cfgUpdErr) {
+    console.warn(`[TIB-MIRROR ⚠️ Nocturno] No se pudo marcar ultimo_resumen_fecha_pe: ${cfgUpdErr.message}`);
+  }
+
+  return sentCount;
 }
 
 /**
@@ -1524,7 +2114,8 @@ async function recoverMissedNotificationsOnStartup(processedWrsMap, clientDetail
   const byClient = new Map();
 
   for (const [canonicalWr, entry] of processedWrsMap.entries()) {
-    if (entry.statusTib !== 'RECIBIDO' && entry.statusTib !== 'ENVIADO') continue;
+    // La recuperación de arranque aplica solo a RECIBIDO (ENVIADO y ENTREGADO viven en cola_notificaciones_diarias)
+    if (entry.statusTib !== 'RECIBIDO') continue;
 
     const pkgTimeMs = new Date(entry.record.creado_en).getTime();
     if (isNaN(pkgTimeMs) || pkgTimeMs < windowCutoffMs) continue;
@@ -1572,6 +2163,10 @@ async function recoverMissedNotificationsOnStartup(processedWrsMap, clientDetail
 
   for (let i = 0; i < entries.length; i++) {
     const [email, rawItems] = entries[i];
+    if (!clientWantsStatusEmail(liveRulesMap, email, 'RECIBIDO')) {
+      console.log(`[TIB-MIRROR 🛡️ Recuperación] Omitido ${email}: alertas de RECIBIDO desactivadas.`);
+      continue;
+    }
     const items = rawItems.filter((it) => clientMatchesConsigneeLive(liveRulesMap, email, it.consignatario));
     if (items.length === 0) {
       console.log(`[TIB-MIRROR 🛡️ Recuperación] Omitido ${email}: ya no está activo o ya no posee esos consignatarios.`);
@@ -1697,11 +2292,25 @@ async function runMirrorSyncCycle() {
   }
   isSyncRunning = true;
   cycleCounter++;
-  const isFullSweep = isInitialRun || (cycleCounter % FULL_SWEEP_EVERY_N_CYCLES === 0);
+  const nightlyConfig = sb ? await fetchNightlyDigestConfigSafe(sb) : { available: false };
+  const nightlyTrigger =
+    nightlyConfig.available && !DISABLE_EMAIL_NOTIFICATIONS
+      ? shouldRunNightlyDigestDaemon(nightlyConfig)
+      : { shouldRun: false, todayPeru: getPeruDateTimePartsDaemon().dateKey };
+
+  // Si toca corte nocturno hoy, forzar barrido completo previo para capturar 100% de ENVIADO y ENTREGADO del día
+  const isFullSweep =
+    isInitialRun ||
+    nightlyTrigger.shouldRun ||
+    cycleCounter % FULL_SWEEP_EVERY_N_CYCLES === 0;
   const cycleStart = Date.now();
   const timeStr = new Date().toLocaleTimeString('es-PE', { hour12: false });
   console.log(`\n======================================================`);
-  console.log(`[TIB-MIRROR 🔄 ${timeStr}] Ciclo #${cycleCounter}: Sincronización ${isFullSweep ? 'COMPLETA (60k paquetes)' : 'EXPRESS RECIBIDOS (Miami)'}...`);
+  console.log(
+    `[TIB-MIRROR 🔄 ${timeStr}] Ciclo #${cycleCounter}: Sincronización ${
+      isFullSweep ? (nightlyTrigger.shouldRun ? 'COMPLETA (Pre-Corte Nocturno)' : 'COMPLETA (60k paquetes)') : 'EXPRESS RECIBIDOS (Miami)'
+    }...`
+  );
 
   try {
     if (!sb) {
@@ -1712,11 +2321,22 @@ async function runMirrorSyncCycle() {
     // omitimos la consulta previa de verificación de esquema en cada ciclo.
     const hasUsuarioIdColumn = true;
 
-    // 1. Obtener directorio de clientes registrados en tiempo real (exactos + siglas de grupo)
-    const { data: clientes, error: cErr } = await sb
+    // 1. Obtener directorio de clientes registrados en tiempo real (exactos + siglas de grupo + preferencias email)
+    let { data: clientes, error: cErr } = await sb
       .from('clientes_portal')
-      .select('id, email, nombre_completo, alias_palabras_clave, palabras_clave_grupo')
+      .select(
+        'id, email, nombre_completo, alias_palabras_clave, palabras_clave_grupo, notif_email_recibido, notif_email_enviado, notif_email_entregado'
+      )
       .eq('activo', true);
+
+    if (cErr && cErr.code === '42703') {
+      const fallbackClientes = await sb
+        .from('clientes_portal')
+        .select('id, email, nombre_completo, alias_palabras_clave, palabras_clave_grupo')
+        .eq('activo', true);
+      clientes = fallbackClientes.data;
+      cErr = fallbackClientes.error;
+    }
 
     if (cErr) throw new Error(`Fallo al leer clientes_portal: ${cErr.message}`);
 
@@ -1732,6 +2352,7 @@ async function runMirrorSyncCycle() {
     const iclientMap = new Map();       // cleanIclient -> Set<email>
     const clientDetailsMap = new Map(); // email -> name
     const clientIdMap = new Map();      // email -> id
+    const clientNotifPrefsMap = new Map(); // email -> { recibido, enviado, entregado }
     const groupKeywordRules = [];       // { keyword, regex, email }
 
     function addExactMapping(map, key, email) {
@@ -1744,6 +2365,12 @@ async function runMirrorSyncCycle() {
       clientDetailsMap.set(email, c.nombre_completo || 'Cliente AMEX');
       if (c.id) clientIdMap.set(email, c.id);
       if (SUPERADMIN_EMAILS.has(email)) continue;
+
+      clientNotifPrefsMap.set(email, {
+        recibido: c.notif_email_recibido !== false,
+        enviado: c.notif_email_enviado === true,
+        entregado: c.notif_email_entregado === true,
+      });
 
       // Motor unificado: NO se inyecta nombre_completo de forma oculta.
       // 1) alias_palabras_clave -> coincidencia exacta normalizada
@@ -2033,6 +2660,38 @@ async function runMirrorSyncCycle() {
     // Solo escribimos en la base de datos lo que es nuevo o lo que cambió de estado
     const recordsToUpsert = [];
     const clientCandidatesToNotify = [];
+    const nightlyQueueRowsToInsert = [];
+
+    const collectNightlyRowsForEntry = (entry) => {
+      const targetStatus = entry.statusTib;
+      if (targetStatus !== 'ENVIADO' && targetStatus !== 'ENTREGADO') return;
+      const emailsToCheck =
+        entry.matchedEmails && entry.matchedEmails.size > 0
+          ? Array.from(entry.matchedEmails)
+          : [entry.matchedEmail];
+
+      for (const rawEmail of emailsToCheck) {
+        const email = String(rawEmail || '').trim().toLowerCase();
+        if (!email || SUPERADMIN_EMAILS.has(email)) continue;
+        const prefs = clientNotifPrefsMap.get(email);
+        const wants =
+          targetStatus === 'ENVIADO'
+            ? prefs?.enviado === true
+            : prefs?.entregado === true;
+        if (!wants) continue;
+
+        nightlyQueueRowsToInsert.push({
+          usuario_email: email,
+          numero_recibo_bodega: entry.record.numero_recibo_bodega,
+          estado_objetivo: targetStatus,
+          nombre_consignatario: entry.record.nombre_consignatario || null,
+          tracking: entry.record.tracking || null,
+          peso_kg: entry.record.peso_kg ?? null,
+          tipo_empaque: entry.record.tipo_empaque || null,
+          estado_cola: 'PENDIENTE',
+        });
+      }
+    };
 
     for (const [canonicalWr, entry] of processedWrsMap.entries()) {
       const cached = daemonWrStatusCache.get(canonicalWr);
@@ -2052,20 +2711,26 @@ async function runMirrorSyncCycle() {
         }
 
         if (!isInitialRun && !existingDb) {
-          // Notificar únicamente a clientes regulares registrados cuando un paquete REALMENTE NUEVO ingresa en RECIBIDO a Miami
-          const emailsToNotify = entry.matchedEmails && entry.matchedEmails.size > 0
-            ? Array.from(entry.matchedEmails)
-            : [entry.matchedEmail];
+          // 1) RECIBIDO nuevo -> alerta en tiempo real si el cliente tiene notif_email_recibido activo
+          if (entry.statusTib === 'RECIBIDO') {
+            const emailsToNotify = entry.matchedEmails && entry.matchedEmails.size > 0
+              ? Array.from(entry.matchedEmails)
+              : [entry.matchedEmail];
 
-          for (const rawEmail of emailsToNotify) {
-            const email = String(rawEmail || '').trim().toLowerCase();
-            if (email && !SUPERADMIN_EMAILS.has(email) && entry.statusTib === 'RECIBIDO') {
-              clientCandidatesToNotify.push({
-                type: 'RECIBIDO',
-                email,
-                entry,
-              });
+            for (const rawEmail of emailsToNotify) {
+              const email = String(rawEmail || '').trim().toLowerCase();
+              const prefs = clientNotifPrefsMap.get(email);
+              if (email && !SUPERADMIN_EMAILS.has(email) && prefs?.recibido !== false) {
+                clientCandidatesToNotify.push({
+                  type: 'RECIBIDO',
+                  email,
+                  entry,
+                });
+              }
             }
+          } else if (entry.statusTib === 'ENVIADO' || entry.statusTib === 'ENTREGADO') {
+            // 2) WR nuevo que ingresa directamente en ENVIADO o ENTREGADO -> encolar para resumen nocturno
+            collectNightlyRowsForEntry(entry);
           }
         }
       } else if (cachedStatus !== entry.statusTib) {
@@ -2076,8 +2741,10 @@ async function runMirrorSyncCycle() {
         }
         daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
 
-        // NOTA: Notificaciones por correo a clientes de ENVIADO y ENTREGADO deshabilitadas temporalmente por solicitud.
-        // La actualización en la base de datos se mantiene activa para que en el portal web siempre se vea el estado real.
+        // Encolar transiciones futuras a ENVIADO y ENTREGADO para el resumen nocturno separado por estado
+        if (!isInitialRun && (entry.statusTib === 'ENVIADO' || entry.statusTib === 'ENTREGADO')) {
+          collectNightlyRowsForEntry(entry);
+        }
       } else if (cachedFingerprint && cachedFingerprint !== currentFingerprint) {
         // WR existente cuyos datos fueron editados en TIB (ej. corrección de nombre_consignatario, peso, tracking o foto)
         const matchesExistingDb = doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
@@ -2141,7 +2808,12 @@ async function runMirrorSyncCycle() {
       await pruneOrphanPackagesSafely(processedWrsMap);
     }
 
-    // 6. Despachar correos pendientes de arranque (recuperación) o nuevos ingresos del ciclo
+    // 5.D. Persistir en cola_notificaciones_diarias las transiciones futuras a ENVIADO/ENTREGADO
+    if (nightlyQueueRowsToInsert.length > 0) {
+      await enqueueNightlyNotificationRows(sb, nightlyQueueRowsToInsert);
+    }
+
+    // 6. Despachar correos pendientes de arranque (recuperación), nuevos RECIBIDO o resumen nocturno
     let sentEmailsCount = 0;
 
     if (DISABLE_EMAIL_NOTIFICATIONS) {
@@ -2159,8 +2831,7 @@ async function runMirrorSyncCycle() {
         }
       }
 
-      // Alertas exclusivamente para clientes regulares registrados (con dosificación anti-ráfaga de Gmail
-      // y re-validación en vivo contra clientes_portal justo antes de despachar cada lote/destinatario)
+      // Alertas en tiempo real exclusivamente para RECIBIDO de clientes regulares con notif_email_recibido=true
       if (clientCandidatesToNotify.length > 0 && !isInitialRun) {
         const candidateEmails = clientCandidatesToNotify.map((item) => item.email || item.entry?.matchedEmail);
         let liveRulesMap = null;
@@ -2176,7 +2847,10 @@ async function runMirrorSyncCycle() {
           for (const item of clientCandidatesToNotify) {
             const targetEmail = String(item.email || item.entry?.matchedEmail || '').trim().toLowerCase();
             const consignee = item.entry?.record?.nombre_consignatario || '';
-            if (clientMatchesConsigneeLive(liveRulesMap, targetEmail, consignee)) {
+            if (
+              clientWantsStatusEmail(liveRulesMap, targetEmail, item.type) &&
+              clientMatchesConsigneeLive(liveRulesMap, targetEmail, consignee)
+            ) {
               validCandidates.push(item);
             } else {
               skippedStale++;
@@ -2185,7 +2859,7 @@ async function runMirrorSyncCycle() {
 
           if (skippedStale > 0) {
             console.log(
-              `[TIB-MIRROR 🛡️] Omitidas ${skippedStale} alerta(s) obsoleta(s) tras re-validar clientes_portal en vivo.`
+              `[TIB-MIRROR 🛡️] Omitidas ${skippedStale} alerta(s) tras re-validar clientes_portal y preferencias en vivo.`
             );
           }
 
@@ -2205,14 +2879,10 @@ async function runMirrorSyncCycle() {
               let ok = false;
               if (type === 'RECIBIDO') {
                 ok = await notifyClientNewPackage(email, nombreCompleto, wr, tracking, pesoKg, tipoEmpaque, fotoUrl, entry.record.nombre_consignatario);
-              } else if (type === 'ENVIADO') {
-                ok = await notifyClientFlightPackage(email, nombreCompleto, wr, tracking, pesoKg);
-              } else if (type === 'ENTREGADO') {
-                ok = await notifyClientDeliveredPackage(email, nombreCompleto, wr, tracking);
               }
               if (ok) sentEmailsCount++;
 
-              // Alternativa A: Dosificación inteligente para evitar greylisting / pausas de recepción de Gmail
+              // Dosificación inteligente para evitar greylisting / pausas de recepción de Gmail
               if (i < validCandidates.length - 1) {
                 const nextEmail = validCandidates[i + 1]?.email || validCandidates[i + 1]?.entry?.matchedEmail;
                 const isSameRecipient = nextEmail && nextEmail.toLowerCase() === email;
@@ -2222,6 +2892,11 @@ async function runMirrorSyncCycle() {
             }
           }
         }
+      }
+
+      // 6.B. Resumen nocturno separado por estado (ENVIADO y ENTREGADO) a la hora Perú configurada
+      if (nightlyTrigger.shouldRun) {
+        sentEmailsCount += await dispatchNightlyDigestQueue(sb, nightlyTrigger.todayPeru);
       }
     }
 

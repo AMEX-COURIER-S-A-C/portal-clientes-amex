@@ -285,6 +285,15 @@ export function ConfigTableSkeletonRows({
               </div>
             </td>
           )}
+          {variant === 'clientes' && (
+            <td style={{ padding: '13px 14px', textAlign: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '5px' }}>
+                <SkeletonBlock width={58} height={22} radius={999} />
+                <SkeletonBlock width={54} height={22} radius={999} />
+                <SkeletonBlock width={64} height={22} radius={999} />
+              </div>
+            </td>
+          )}
           <td style={{ padding: '13px 14px' }}>
             <SkeletonBlock width={76} height={12} radius={4} />
           </td>
@@ -344,7 +353,7 @@ export function ConfiguracionPageSkeleton() {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '1px solid #e5e7eb' }}>
-                {['150px', '180px', '180px', '105px', '90px', '125px', '100px', '280px'].map((w, i) => (
+                {['150px', '180px', '180px', '105px', '90px', '125px', '210px', '100px', '280px'].map((w, i) => (
                   <th key={i} style={{ padding: '12px 14px', minWidth: w }}>
                     <SkeletonBlock width={80} height={11} radius={4} />
                   </th>
