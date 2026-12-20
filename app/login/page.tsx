@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
   Ghost,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
@@ -15,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 import { supabasePortal } from '@/lib/supabase/portal-client';
 import { trackPortalEvent } from '@/lib/analytics/tracker';
@@ -22,6 +25,7 @@ import { resolveLoginIdentifier } from '@/lib/portal/roles';
 import { getLoginThemeTokens } from '@/lib/themes/seasonalConfig';
 import { HalloweenBackdrop, HalloweenCornerWebs } from '@/components/themes/HalloweenBackdrop';
 import { AviationLogisticsBackdrop } from '@/components/themes/AviationLogisticsBackdrop';
+import NativeModalDialog from '@/components/ui/NativeModalDialog';
 
 export default function ClienteLoginPage() {
   const router = useRouter();
@@ -37,6 +41,14 @@ export default function ClienteLoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isTransitioningIn, setIsTransitioningIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Estados de recuperación autoservicio de contraseña
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [recoverySentMessage, setRecoverySentMessage] = useState<string | null>(null);
+  const recoveryInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -66,6 +78,64 @@ export default function ClienteLoginPage() {
     }
   };
 
+  const openRecoveryModal = () => {
+    const trimmed = email.trim();
+    setRecoveryEmail(trimmed.includes('@') ? trimmed : '');
+    setRecoveryError(null);
+    setRecoverySentMessage(null);
+    setRecoveryOpen(true);
+    setTimeout(() => {
+      recoveryInputRef.current?.focus();
+    }, 60);
+  };
+
+  const closeRecoveryModal = () => {
+    if (recoveryLoading) return;
+    setRecoveryOpen(false);
+  };
+
+  const handleRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (recoveryLoading) return;
+
+    const cleanEmail = recoveryEmail.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      setRecoveryError('Ingresa un correo electrónico válido (ejemplo@correo.com).');
+      recoveryInputRef.current?.focus();
+      return;
+    }
+
+    setRecoveryLoading(true);
+    setRecoveryError(null);
+    setRecoverySentMessage(null);
+
+    try {
+      const res = await fetch('/api/auth/recuperar-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setRecoveryError(
+          data.error || 'No se pudo procesar tu solicitud en este momento. Intenta más tarde.'
+        );
+        return;
+      }
+
+      setRecoverySentMessage(
+        data.message ||
+          'Si el correo está registrado y activo en nuestro portal, recibirás un enlace de restablecimiento en los próximos minutos.'
+      );
+    } catch {
+      setRecoveryError('Error de conexión. Verifica tu internet e intenta nuevamente.');
+    } finally {
+      setRecoveryLoading(false);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading || isTransitioningIn) return;
@@ -89,6 +159,8 @@ export default function ClienteLoginPage() {
     const resolved = resolveLoginIdentifier(rawInput);
     const cleanEmail = resolved.authEmail;
 
+    let shouldBlockFallback = false;
+
     try {
       // 1. Iniciar sesión a través de la ruta con soporte para correo (clientes/superadmin) y usuario (equipo interno)
       const res = await fetch('/api/auth/login', {
@@ -97,9 +169,13 @@ export default function ClienteLoginPage() {
         body: JSON.stringify({ identifier: rawInput, email: cleanEmail, password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        // Rechazos definitivos del servidor (400, 401, 403, 429) nunca deben evadirse vía fallback directo
+        if (res.status >= 400 && res.status < 500) {
+          shouldBlockFallback = true;
+        }
         throw new Error(data.error || 'Credenciales incorrectas');
       }
 
@@ -131,8 +207,8 @@ export default function ClienteLoginPage() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al iniciar sesión';
 
-      // Si la cuenta fue desactivada por administración, mostrar de inmediato
-      if (msg.includes('desactivada por administración')) {
+      // Si el servidor devolvió rechazo explícito (400/401/403/429), no eludir rate limiting ni bloqueo
+      if (shouldBlockFallback || msg.includes('desactivada por administración')) {
         setErrorMessage(msg);
         setIsLoading(false);
         return;
@@ -798,10 +874,9 @@ export default function ClienteLoginPage() {
                 <label htmlFor="login-password" style={{ fontSize: '12px', fontWeight: 700, color: '#cbd5e1' }}>
                   Contraseña
                 </label>
-                <a
-                  href="https://wa.me/51924811106?text=Hola%20AMEX%20Courier,%20necesito%20asistencia%20con%20la%20clave%20de%20mi%20casillero"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={openRecoveryModal}
                   style={{
                     background: 'none',
                     border: 'none',
@@ -815,7 +890,7 @@ export default function ClienteLoginPage() {
                   }}
                 >
                   ¿Olvidaste tu contraseña?
-                </a>
+                </button>
               </div>
               <div style={{ position: 'relative' }}>
                 <Lock
@@ -928,6 +1003,246 @@ export default function ClienteLoginPage() {
           </div>
         </div>
       </main>
+
+      {/* Modal de Recuperación Autoservicio de Contraseña */}
+      <NativeModalDialog
+        open={recoveryOpen}
+        onClose={closeRecoveryModal}
+        ariaLabelledBy="recovery-modal-title"
+        preventClose={recoveryLoading}
+        maxWidth="440px"
+        backgroundColor="#0f172a"
+        borderRadius="16px"
+        backdropVariant="dark"
+        panelStyle={{
+          border: '1px solid rgba(148, 163, 184, 0.22)',
+          color: '#f8fafc',
+        }}
+      >
+        <div style={{ padding: '22px 24px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '12px',
+              marginBottom: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div
+                aria-hidden="true"
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  backgroundColor: 'rgba(255, 87, 34, 0.16)',
+                  border: '1px solid rgba(255, 87, 34, 0.35)',
+                  color: '#ff7043',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <KeyRound size={18} />
+              </div>
+              <div>
+                <h2
+                  id="recovery-modal-title"
+                  style={{
+                    margin: 0,
+                    fontSize: '16px',
+                    fontWeight: 800,
+                    color: '#f8fafc',
+                    letterSpacing: '-0.2px',
+                  }}
+                >
+                  Recuperar contraseña
+                </h2>
+                <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#94a3b8' }}>
+                  Enviaremos un enlace seguro a tu correo registrado
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={closeRecoveryModal}
+              disabled={recoveryLoading}
+              aria-label="Cerrar ventana de recuperación"
+              style={{
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                color: '#cbd5e1',
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: recoveryLoading ? 'not-allowed' : 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          {recoverySentMessage ? (
+            <div role="status" style={{ paddingTop: '4px' }}>
+              <div
+                style={{
+                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                  borderRadius: '10px',
+                  padding: '14px',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  marginBottom: '18px',
+                }}
+              >
+                <CheckCircle2
+                  size={18}
+                  aria-hidden="true"
+                  style={{ color: '#34d399', flexShrink: 0, marginTop: '1px' }}
+                />
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: '12.5px',
+                    lineHeight: 1.55,
+                    color: '#d1fae5',
+                  }}
+                >
+                  {recoverySentMessage}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeRecoveryModal}
+                className="amex-submit-btn"
+              >
+                <span>Volver al inicio de sesión</span>
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleRecoverySubmit} noValidate>
+              {recoveryError && (
+                <div
+                  role="alert"
+                  style={{
+                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    color: '#fca5a5',
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                    fontSize: '12px',
+                    marginBottom: '14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <AlertCircle size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
+                  <span>{recoveryError}</span>
+                </div>
+              )}
+
+              <div style={{ marginBottom: '14px' }}>
+                <label
+                  htmlFor="recovery-email"
+                  style={{
+                    display: 'block',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#cbd5e1',
+                    marginBottom: '6px',
+                  }}
+                >
+                  Correo electrónico de tu casillero
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Mail
+                    size={15}
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      left: '13px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#64748b',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    ref={recoveryInputRef}
+                    id="recovery-email"
+                    name="recovery-email"
+                    type="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    required
+                    value={recoveryEmail}
+                    onChange={(e) => {
+                      setRecoveryEmail(e.target.value);
+                      if (recoveryError) setRecoveryError(null);
+                    }}
+                    placeholder="tu-correo@ejemplo.com"
+                    className="amex-input-field"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={recoveryLoading}
+                className="amex-submit-btn"
+                style={{ marginBottom: '14px' }}
+              >
+                {recoveryLoading ? (
+                  <>
+                    <Loader2
+                      size={16}
+                      aria-hidden="true"
+                      className="amex-spin-icon"
+                      style={{ animation: 'spin 0.8s linear infinite', flexShrink: 0 }}
+                    />
+                    <span>Enviando solicitud...</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail size={15} aria-hidden="true" />
+                    <span>Enviar enlace de recuperación</span>
+                  </>
+                )}
+              </button>
+
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: '11.5px',
+                  lineHeight: 1.5,
+                  color: '#94a3b8',
+                  textAlign: 'center',
+                }}
+              >
+                ¿Eres equipo interno AMEX o ya no tienes acceso a tu correo?{' '}
+                <a
+                  href="https://wa.me/51924811106?text=Hola%20AMEX%20Courier,%20necesito%20asistencia%20con%20la%20clave%20de%20mi%20casillero"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#fbbf24', fontWeight: 700, textDecoration: 'underline' }}
+                >
+                  Escríbenos por WhatsApp
+                </a>
+              </p>
+            </form>
+          )}
+        </div>
+      </NativeModalDialog>
 
     </div>
   );

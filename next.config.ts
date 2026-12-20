@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildSecurityHeaders } from "./lib/security/csp";
 
 const APP_BUILD_ID =
   process.env.VERCEL_DEPLOYMENT_ID ||
@@ -23,41 +24,11 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    const securityHeaders = [
-      {
-        key: 'X-Content-Type-Options',
-        value: 'nosniff',
-      },
-      {
-        key: 'X-Frame-Options',
-        value: 'DENY',
-      },
-      {
-        key: 'Referrer-Policy',
-        value: 'strict-origin-when-cross-origin',
-      },
-      {
-        key: 'Permissions-Policy',
-        value: 'camera=(), geolocation=(), microphone=(), focus-without-user-activation=()',
-      },
-      {
-        key: 'Cross-Origin-Opener-Policy',
-        value: 'same-origin-allow-popups',
-      },
-      {
-        key: 'Cross-Origin-Resource-Policy',
-        value: 'same-origin',
-      },
-      {
-        key: 'Content-Security-Policy',
-        value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
-      },
-      {
-        key: 'Content-Security-Policy-Report-Only',
-        value:
-          "default-src 'self'; script-src 'self' 'unsafe-inline' 'report-sample'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.tibcourier.com https://www.tibgrupo.com https://zftkbolgcnnkkdfzmtix.supabase.co https://pub-dcb2789e802043768fa5c6c649f9c405.r2.dev; connect-src 'self' https://zftkbolgcnnkkdfzmtix.supabase.co wss://zftkbolgcnnkkdfzmtix.supabase.co; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-      },
-    ];
+    const securityHeaders = buildSecurityHeaders({
+      isProduction: process.env.NODE_ENV === 'production',
+      supabaseUrl: process.env.NEXT_PUBLIC_PORTAL_SUPABASE_URL,
+      r2PublicUrl: process.env.R2_PUBLIC_BASE_URL,
+    });
 
     return [
       {

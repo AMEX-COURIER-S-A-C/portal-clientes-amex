@@ -8,6 +8,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test scripts/test-*.mjs",
+    "typecheck": "tsc --noEmit",
+    "check:worker": "node --check worker/tib-mirror-daemon.mjs",
+    "check:all": "npm run security-check && npm test && npm run check:worker && npm run typecheck && npm run lint",
     "security-check": "node scripts/security-check.mjs",
     "worker:tib-mirror": "node worker/tib-mirror-daemon.mjs"
   },

@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  buildRateLimitHeaders,
+  checkRateLimits,
+  getClientIp,
+  type RateLimitRule,
+} from '@/lib/security/rateLimit';
 
 const SUPABASE_PROJECT_URL =
   process.env.NEXT_PUBLIC_PORTAL_SUPABASE_URL ||
   process.env.PORTAL_SUPABASE_URL ||
   'https://zftkbolgcnnkkdfzmtix.supabase.co';
+
+const VERIFY_IP_RULE: RateLimitRule = {
+  bucket: 'auth:verify:ip',
+  limit: 30,
+  windowMs: 5 * 60 * 1000, // 5 min
+};
 
 /**
  * Puente institucional de verificación de enlaces (Branded Auth Link).
@@ -13,6 +25,20 @@ const SUPABASE_PROJECT_URL =
  */
 export async function GET(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = checkRateLimits([{ rule: VERIFY_IP_RULE, key: clientIp }]);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Demasiadas solicitudes de verificación. Intenta nuevamente en ${rateCheck.retryAfterSeconds} segundos.`,
+        },
+        {
+          status: 429,
+          headers: buildRateLimitHeaders(rateCheck),
+        }
+      );
+    }
+
     const url = new URL(req.url);
     const targetUrl = new URL('/auth/v1/verify', SUPABASE_PROJECT_URL);
 

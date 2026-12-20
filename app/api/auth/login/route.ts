@@ -3,6 +3,25 @@ import { createClient } from '@supabase/supabase-js';
 import { getPortalAdmin } from '@/lib/supabase/portal-admin';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { resolveLoginIdentifier } from '@/lib/portal/roles';
+import {
+  buildRateLimitHeaders,
+  checkRateLimits,
+  getClientIp,
+  portalRateLimiter,
+  type RateLimitRule,
+} from '@/lib/security/rateLimit';
+
+const LOGIN_IP_RULE: RateLimitRule = {
+  bucket: 'auth:login:ip',
+  limit: 30,
+  windowMs: 15 * 60 * 1000, // 15 min
+};
+
+const LOGIN_ACCOUNT_RULE: RateLimitRule = {
+  bucket: 'auth:login:account',
+  limit: 10,
+  windowMs: 15 * 60 * 1000, // 15 min
+};
 
 const PORTAL_URL =
   process.env.NEXT_PUBLIC_PORTAL_SUPABASE_URL ||
@@ -38,6 +57,27 @@ export async function POST(req: NextRequest) {
 
     const resolved = resolveLoginIdentifier(rawIdentifier);
     const cleanEmail = resolved.authEmail;
+
+    // Rate limiting contra fuerza bruta por IP y por combinación IP + cuenta
+    const clientIp = getClientIp(req);
+    const accountBucketKey = `${clientIp}:${cleanEmail}`;
+    const rateCheck = checkRateLimits([
+      { rule: LOGIN_IP_RULE, key: clientIp },
+      { rule: LOGIN_ACCOUNT_RULE, key: accountBucketKey },
+    ]);
+    const rateHeaders = buildRateLimitHeaders(rateCheck);
+
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Demasiados intentos de inicio de sesión. Por seguridad, intenta nuevamente en ${rateCheck.retryAfterSeconds} segundos.`,
+        },
+        {
+          status: 429,
+          headers: rateHeaders,
+        }
+      );
+    }
 
     // Si es un usuario interno, validar primero que exista y esté activo
     if (resolved.isInternal) {
@@ -130,7 +170,7 @@ export async function POST(req: NextRequest) {
               ? 'Usuario/correo o contraseña incorrectos. Revisa tus datos.'
               : portalError?.message || 'Error al iniciar sesión.',
         },
-        { status: 401 }
+        { status: 401, headers: rateHeaders }
       );
     }
 
@@ -165,11 +205,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      ok: true,
-      session: portalAuth.session,
-      user: portalAuth.user,
-    });
+    // Al autenticarse con éxito, limpiar el contador de intentos fallidos de esta cuenta/IP
+    portalRateLimiter.reset(LOGIN_ACCOUNT_RULE.bucket, accountBucketKey);
+
+    return NextResponse.json(
+      {
+        ok: true,
+        session: portalAuth.session,
+        user: portalAuth.user,
+      },
+      { headers: rateHeaders }
+    );
   } catch (err: any) {
     console.error('[Cliente Auth Route Error]', err);
     return NextResponse.json(

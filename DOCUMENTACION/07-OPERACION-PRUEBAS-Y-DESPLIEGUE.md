@@ -31,28 +31,35 @@ npm run dev           # Servidor Next.js 16 (Turbopack) en http://localhost:3000
 
 ### Validación Previa a Cada Despliegue (Checklist Obligatorio)
 ```bash
-# 1. Suite completa de pruebas unitarias y de regresión (18/18 tests)
-node --test scripts/test-tib-v2.mjs scripts/test-pagination.mjs scripts/test-analytics-logins.mjs scripts/test-lima-time.mjs scripts/test-matching.mjs
+# Ejecutar toda la verificación local en un solo comando:
+# (security-check + suite completa de pruebas + sintaxis VPS + TypeScript + ESLint)
+npm run check:all
 
-# 2. Verificación de sintaxis del demonio VPS
-node --check worker/tib-mirror-daemon.mjs
-
-# 3. Escudo anti-secretos (0 tokens o contraseñas expuestas)
-npm run security-check
-
-# 4. Chequeo estricto de tipos TypeScript y build de producción
-npx tsc --noEmit
-npm run build
+# O paso por paso:
+npm run security-check   # Escudo anti-secretos (0 tokens o contraseñas expuestas)
+npm test                 # Suite completa unificada (11 archivos scripts/test-*.mjs)
+npm run check:worker     # Verificación de sintaxis del demonio VPS
+npm run typecheck        # Chequeo estricto de tipos TypeScript (tsc --noEmit)
+npm run lint             # Análisis estático ESLint 9 (eslint.config.mjs)
+npm run build            # Compilación de producción Next.js 16
 ```
+
+> **Integración Continua (GitHub Actions):** El workflow `.github/workflows/ci.yml` ejecuta automáticamente este mismo pipeline completo (`security-check`, `npm test`, `check:worker`, `typecheck`, `lint` y `build`) en cada `push` y `pull_request` hacia `main`.
 
 ### Suites de Pruebas Automatizadas (`scripts/test-*.mjs`)
 | Archivo | Cobertura |
 |---|---|
-| `scripts/test-tib-v2.mjs` | Normalización WR/ID, limpieza de `"null"`, mapeo de estados v2, whitelist anti-SSRF, tokens HMAC de tickets y **preservación *fail-closed* del demonio en ciclos Express**. |
+| `scripts/test-security-hardening.mjs` | Rate limiting (ventana deslizante, buckets duales, `Retry-After`, tope de memoria), CSP activa dev/prod + HSTS, validación anti-enumeración de recuperación y cierre de `/registro`. |
+| `scripts/test-tib-v2.mjs` | Normalización WR/ID, limpieza de `"null"`, mapeo de estados v2, whitelist anti-SSRF, tokens HMAC de tickets, fusión dual v1+v2 y preservación *fail-closed* del demonio. |
 | `scripts/test-matching.mjs` | Coincidencia exacta, siglas de agencia por palabra completa, bloqueo de homónimos (`AMEX BRIGITTE` vs `CORDOVA`) y generador PostgREST. |
-| `scripts/test-lima-time.mjs` | Límites UTC de `America/Lima` (-05:00), presets de fecha tras medianoche UTC y formateo consistente independiente del reloj del servidor. |
+| `scripts/test-lima-time.mjs` | Límites UTC de `America/Lima` (-05:00), presets de fecha tras medianoche UTC, navegación de rangos y opciones de ordenamiento/peso. |
 | `scripts/test-analytics-logins.mjs` | Acumulación de logins históricos y conteo diario en hora Lima. |
-| `scripts/test-pagination.mjs` | Ventana de páginas centrada, bordes y caso de página única. |
+| `scripts/test-pagination.mjs` | Ventana de páginas centrada, bordes, conteo formateado y caso de página única. |
+| `scripts/test-photo-urls.mjs` | Parseo multipágina de URLs de fotos, whitelist anti-SSRF, firma/verificación HMAC y selección inicial preferida. |
+| `scripts/test-live-reload-guard.mjs` | Detección de nuevos despliegues vía `/api/version` y protección antiloop de auto-recarga. |
+| `scripts/test-log-optimization.mjs` | Intervalos día/madrugada del demonio, delta cache, RPC `get_paquetes_portal_by_wrs` y `get_rotulos_agencia_stats`. |
+| `scripts/test-rotulos-fase1.mjs` | Perfiles granulares de Rótulos, ubigeo peruano (25 regiones) y catálogo nacional Shalom (507 agencias). |
+| `scripts/test-rotulos-fase2.mjs` | Validación de solicitudes de rótulos, transiciones de 4 estados, permisos por rol y mapeo `slotData` para ERP Módulo 8. |
 
 ### Herramientas Operativas (`scripts/`)
 - `node scripts/dry-run-tib-v2.mjs` — Auditoría **100% solo lectura** contra `api.tibgrupo.com` (cruza con Supabase, matching y prueba fotos/PDF sin escribir nada ni enviar correos).
