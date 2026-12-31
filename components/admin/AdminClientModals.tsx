@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   X,
@@ -13,11 +13,16 @@ import {
   Ban,
   Plus,
   Mail,
+  ArrowRight,
+  Tags,
+  Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 import { cleanExactString } from '@/lib/portal/keywords';
 import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
 import { formatPeruTimeLabel } from '@/lib/portal/emailNotifications';
+import { validateClientCreationDraft } from '@/lib/portal/clientCreation';
 import { ClientePortalItem, KeywordsPopoverStyle, TibCatalogClient } from '@/lib/portal/types';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
 import TibConsigneeSearchInput from './TibConsigneeSearchInput';
@@ -26,6 +31,7 @@ import MatchingPreviewBox from './MatchingPreviewBox';
 export interface AdminClientModalsProps {
   isAddClientOpen: boolean;
   onCloseAddClientModal: () => void;
+  existingClientEmails: string[];
   newClientNombre: string;
   setNewClientNombre: React.Dispatch<React.SetStateAction<string>>;
   newClientEmail: string;
@@ -45,7 +51,6 @@ export interface AdminClientModalsProps {
   nightlyDigestHora: number;
   nightlyDigestMinuto: 0 | 30;
   isCreatingClient: boolean;
-  createClientSuccess: string | null;
   createClientError: string | null;
   onClearCreateFeedback: () => void;
   handleCreateClientSubmit: (exactKeywordsToSubmit: string[], groupKeywordsToSubmit: string[]) => void | Promise<void>;
@@ -76,9 +81,34 @@ function parseKeywordsBatch(rawText: string): string[] {
     .filter(Boolean);
 }
 
+function SectionBadge({ num, color = '#ff5722', bg = '#fff7ed', border = '#fed7aa' }: { num: string; color?: string; bg?: string; border?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: '22px',
+        height: '22px',
+        borderRadius: '7px',
+        backgroundColor: bg,
+        border: `1px solid ${border}`,
+        color,
+        fontSize: '11px',
+        fontWeight: 800,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+      }}
+    >
+      {num}
+    </span>
+  );
+}
+
 export default function AdminClientModals({
   isAddClientOpen,
   onCloseAddClientModal,
+  existingClientEmails,
   newClientNombre,
   setNewClientNombre,
   newClientEmail,
@@ -98,7 +128,6 @@ export default function AdminClientModals({
   nightlyDigestHora,
   nightlyDigestMinuto,
   isCreatingClient,
-  createClientSuccess,
   createClientError,
   onClearCreateFeedback,
   handleCreateClientSubmit,
@@ -126,9 +155,22 @@ export default function AdminClientModals({
   const [groupInputHint, setGroupInputHint] = useState<string | null>(null);
   const [showAgencySection, setShowAgencySection] = useState(false);
   const [searchResetSignal, setSearchResetSignal] = useState(0);
+  const [touchedNombre, setTouchedNombre] = useState(false);
+  const [touchedEmail, setTouchedEmail] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
   const modalBodyRef = useRef<HTMLDivElement | null>(null);
   const nombreInputRef = useRef<HTMLInputElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
+
+  const validation = useMemo(
+    () =>
+      validateClientCreationDraft(
+        { nombre_completo: newClientNombre, email: newClientEmail },
+        existingClientEmails
+      ),
+    [newClientNombre, newClientEmail, existingClientEmails]
+  );
 
   // Enfocar automáticamente el campo pertinente al abrir el modal sin desplegar el buscador TIB
   useEffect(() => {
@@ -137,7 +179,14 @@ export default function AdminClientModals({
       setGroupKeywordInput('');
       setGroupInputHint(null);
       setShowAgencySection(false);
+      setTouchedNombre(false);
+      setTouchedEmail(false);
+      setSubmitAttempted(false);
+      setSearchResetSignal((prev) => prev + 1);
       return;
+    }
+    if (newClientGroupKeywordsList.length > 0) {
+      setShowAgencySection(true);
     }
     const timer = setTimeout(() => {
       if (newClientNombre.trim() && !newClientEmail.trim()) {
@@ -151,18 +200,11 @@ export default function AdminClientModals({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAddClientOpen]);
 
-  // Asegurar que mensajes de éxito o error queden visibles arriba del scroll del modal
   useEffect(() => {
-    if (createClientSuccess || createClientError) {
+    if (createClientError) {
       modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    if (createClientSuccess) {
-      setManualKeywordInput('');
-      setGroupKeywordInput('');
-      setGroupInputHint(null);
-      setSearchResetSignal((prev) => prev + 1);
-    }
-  }, [createClientSuccess, createClientError]);
+  }, [createClientError]);
 
   const handleAddManualKeywords = (rawText = manualKeywordInput) => {
     const parsed = parseKeywordsBatch(rawText);
@@ -226,6 +268,20 @@ export default function AdminClientModals({
     e.preventDefault();
     if (isCreatingClient) return;
 
+    setSubmitAttempted(true);
+    setTouchedNombre(true);
+    setTouchedEmail(true);
+
+    if (!validation.valid) {
+      if (validation.nombreError) {
+        nombreInputRef.current?.focus();
+      } else if (validation.emailError) {
+        emailInputRef.current?.focus();
+      }
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const pendingExact = parseKeywordsBatch(manualKeywordInput).filter((k) => k.length >= 2 && k !== 'AMEX');
     const mergedExact = [...newClientKeywordsList];
     for (const kw of pendingExact) {
@@ -261,13 +317,27 @@ export default function AdminClientModals({
       groupKeywordInput.trim()
   );
 
+  const showNombreError = Boolean((touchedNombre || submitAttempted) && validation.nombreError);
+  const showEmailError = Boolean(
+    validation.isDuplicateEmail || ((touchedEmail || submitAttempted) && validation.emailError)
+  );
+  const showEmailValid = Boolean(newClientEmail.trim() && !validation.emailError);
+
+  const activeAlertLabels = [
+    newClientNotifRecibido ? 'Recibido' : null,
+    newClientNotifEnviado ? 'Enviado' : null,
+    newClientNotifEntregado ? 'Entregado' : null,
+  ].filter(Boolean) as string[];
+
+  const totalRulesCount = newClientKeywordsList.length + newClientGroupKeywordsList.length;
+  const fallbackPreviewName = cleanExactString(newClientNombre);
+
   const isDeactivatingClient = Boolean(clientToDeactivate && isTogglingActiveId === clientToDeactivate.id);
   const isSendingReset = Boolean(clientToReset && resendingEmail === clientToReset.email);
-  const showCloseLabel = Boolean(createClientSuccess && !hasUnsavedDraft);
 
   return (
     <>
-      {/* Modal de Agregar Usuario Cliente (Solo Superadmin) */}
+      {/* Modal Panorámico de Agregar Usuario Cliente (Solo Superadmin) */}
       <NativeModalDialog
         open={isAddClientOpen}
         onClose={() => {
@@ -277,252 +347,552 @@ export default function AdminClientModals({
         }}
         ariaLabelledBy="add-client-modal-title"
         preventClose={isCreatingClient || isTibDropdownOpen}
-        closeOnBackdropClick={!isTibDropdownOpen && (!hasUnsavedDraft || Boolean(createClientSuccess))}
-        maxWidth="600px"
-        borderRadius="14px"
+        closeOnBackdropClick={!isTibDropdownOpen && !hasUnsavedDraft}
+        maxWidth="920px"
+        borderRadius="16px"
         panelStyle={{
           display: 'flex',
           flexDirection: 'column',
           position: 'relative',
         }}
       >
-            {/* Cabecera fija del modal */}
+        {/* Cabecera fija del modal */}
+        <div
+          style={{
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '16px 22px',
+            borderBottom: '1px solid #e2e8f0',
+            gap: '12px',
+            backgroundColor: '#ffffff',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
             <div
               style={{
-                flexShrink: 0,
+                width: '40px',
+                height: '40px',
+                borderRadius: '11px',
+                background: 'linear-gradient(135deg, #ff5722 0%, #ea580c 100%)',
+                boxShadow: '0 4px 12px rgba(255, 87, 34, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                borderBottom: '1px solid #e5e7eb',
-                gap: '10px',
-                backgroundColor: '#ffffff',
+                justifyContent: 'center',
+                color: '#ffffff',
+                flexShrink: 0,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#ff5722',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#ffffff',
-                    flexShrink: 0,
-                  }}
-                >
-                  <UserPlus style={{ width: '20px', height: '20px' }} aria-hidden="true" />
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <h3 id="add-client-modal-title" style={{ fontSize: '17px', fontWeight: 800, color: '#111827', margin: 0 }}>
-                    Agregar Usuario Cliente al Portal
-                  </h3>
-                  <span style={{ fontSize: '12px', color: '#6b7280' }}>
-                    Crea el acceso y vincula automáticamente sus paquetes de bodega.
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={isCreatingClient}
-                onClick={onCloseAddClientModal}
-                aria-label="Cerrar modal"
-                className="amex-focus-ring"
-                style={{
-                  minWidth: '38px',
-                  minHeight: '38px',
-                  padding: '6px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  backgroundColor: '#f3f4f6',
-                  color: '#6b7280',
-                  cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <X style={{ width: '18px', height: '18px' }} aria-hidden="true" />
-              </button>
+              <UserPlus style={{ width: '20px', height: '20px' }} aria-hidden="true" />
             </div>
+            <div style={{ minWidth: 0 }}>
+              <h3
+                id="add-client-modal-title"
+                style={{ fontSize: '17px', fontWeight: 800, color: '#0f172a', margin: 0, letterSpacing: '-0.2px' }}
+              >
+                Agregar Usuario Cliente al Portal
+              </h3>
+              <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginTop: '1px' }}>
+                Configura identidad, alertas y reglas TIB. Al guardar, el modal se cierra y verás el progreso en vivo.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isCreatingClient}
+            onClick={onCloseAddClientModal}
+            aria-label="Cerrar modal"
+            className="amex-focus-ring"
+            style={{
+              minWidth: '36px',
+              minHeight: '36px',
+              padding: '6px',
+              borderRadius: '9px',
+              border: '1px solid #e2e8f0',
+              backgroundColor: '#f8fafc',
+              color: '#64748b',
+              cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <X style={{ width: '17px', height: '17px' }} aria-hidden="true" />
+          </button>
+        </div>
 
-            <form
-              onSubmit={handleFormSubmit}
-              style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
-            >
-              {/* Cuerpo scrolleable */}
+        <form
+          onSubmit={handleFormSubmit}
+          noValidate
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+        >
+          {/* Cuerpo panorámico scrolleable */}
+          <div
+            ref={modalBodyRef}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              padding: '18px 22px',
+              backgroundColor: '#f8fafc',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            {createClientError && (
               <div
-                ref={modalBodyRef}
+                role="alert"
                 style={{
-                  flex: 1,
-                  minHeight: 0,
-                  overflowY: 'auto',
-                  padding: '18px 20px',
+                  padding: '11px 14px',
+                  borderRadius: '10px',
+                  backgroundColor: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#991b1b',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: '14px',
+                  alignItems: 'flex-start',
+                  gap: '9px',
                 }}
               >
-                {createClientSuccess && (
-                  <div
-                    role="status"
-                    style={{
-                      padding: '12px',
-                      borderRadius: '8px',
-                      backgroundColor: '#ecfdf5',
-                      border: '1px solid #a7f3d0',
-                      color: '#065f46',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '8px',
-                    }}
-                  >
-                    <CheckCircle2 style={{ width: '18px', height: '18px', color: '#10b981', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
-                    <span>{createClientSuccess}</span>
-                  </div>
-                )}
+                <AlertCircle style={{ width: '17px', height: '17px', color: '#ef4444', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
+                <span style={{ flex: 1 }}>{createClientError}</span>
+              </div>
+            )}
 
-                {createClientError && (
-                  <div
-                    role="alert"
-                    style={{
-                      padding: '12px',
-                      borderRadius: '8px',
-                      backgroundColor: '#fef2f2',
-                      border: '1px solid #fecaca',
-                      color: '#991b1b',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '8px',
-                    }}
-                  >
-                    <AlertCircle style={{ width: '18px', height: '18px', color: '#ef4444', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
-                    <span>{createClientError}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="new-client-nombre"
-                    style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}
-                  >
-                    Nombre Completo o Empresa (Consignatario en Guías) *
-                  </label>
-                  <input
-                    id="new-client-nombre"
-                    ref={nombreInputRef}
-                    type="text"
-                    required
-                    autoComplete="name"
-                    disabled={isCreatingClient}
-                    value={newClientNombre}
-                    onChange={(e) => {
-                      setNewClientNombre(e.target.value);
-                      if (createClientError || createClientSuccess) onClearCreateFeedback();
-                    }}
-                    placeholder="Ej: AMEX JANIRA AMEX o JANIRA PAREDES"
-                    className="amex-input"
-                    style={{
-                      width: '100%',
-                      height: '40px',
-                      padding: '0 12px',
-                      borderRadius: '6px',
-                      border: '1px solid #d1d5db',
-                      fontSize: '13px',
-                      color: '#111827',
-                    }}
-                  />
-                  <span style={{ fontSize: '11px', color: '#6b7280', marginTop: '3px', display: 'block' }}>
-                    Debe coincidir con el nombre con el que llegan los paquetes a Miami/Lince.
-                  </span>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="new-client-email"
-                    style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '4px' }}
-                  >
-                    Correo Electrónico del Cliente *
-                  </label>
-                  <input
-                    id="new-client-email"
-                    ref={emailInputRef}
-                    type="email"
-                    required
-                    autoComplete="email"
-                    spellCheck={false}
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    disabled={isCreatingClient}
-                    value={newClientEmail}
-                    onChange={(e) => {
-                      setNewClientEmail(e.target.value);
-                      if (createClientError || createClientSuccess) onClearCreateFeedback();
-                    }}
-                    placeholder="cliente@gmail.com"
-                    className="amex-input"
-                    style={{
-                      width: '100%',
-                      height: '40px',
-                      padding: '0 12px',
-                      borderRadius: '6px',
-                      border: '1px solid #d1d5db',
-                      fontSize: '13px',
-                      color: '#111827',
-                    }}
-                  />
-                </div>
-
+            <div className="amex-client-modal-grid">
+              {/* COLUMNA IZQUIERDA: Identidad + Permisos y Alertas */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {/* Bloque 1: Identidad y Acceso */}
                 <div
                   style={{
-                    backgroundColor: '#f0fdf4',
-                    border: '1px solid #bbf7d0',
-                    borderRadius: '8px',
-                    padding: '11px 14px',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                  }}
-                >
-                  <ShieldCheck style={{ width: '18px', height: '18px', color: '#16a34a', flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
-                  <div style={{ fontSize: '12px', color: '#166534', lineHeight: 1.45 }}>
-                    <strong>Activación sin contraseña en panel:</strong> Al registrar al cliente, AMEX enviará automáticamente un correo oficial con su enlace seguro para que defina su propia contraseña.
-                  </div>
-                </div>
-
-                {/* Sección separada: Buscador TIB + Chips seleccionados + Entrada manual */}
-                <div
-                  style={{
-                    backgroundColor: '#f8fafc',
+                    backgroundColor: '#ffffff',
                     border: '1px solid #e2e8f0',
-                    borderRadius: '10px',
-                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    padding: '15px 16px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '10px',
+                    gap: '12px',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#374151' }}>
-                      <Tag style={{ width: '13px', height: '13px', color: '#ff5722' }} aria-hidden="true" />
-                      <span>Consignatarios y Variaciones (Opcional)</span>
-                    </label>
-                    <span style={{ fontSize: '11px', color: '#ff5722', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Search style={{ width: '12px', height: '12px' }} aria-hidden="true" />
-                      {tibCatalogTotal > 0
-                        ? `Buscador TIB (${tibCatalogTotal.toLocaleString()} clientes)`
-                        : 'Buscador TIB en vivo'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <SectionBadge num="1" />
+                    <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                      Datos del Cliente
                     </span>
                   </div>
 
-                  {/* Buscador dedicado (no acoplado al texto de chips ni recortado por overflow) */}
+                  <div>
+                    <label
+                      htmlFor="new-client-nombre"
+                      style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '5px' }}
+                    >
+                      Nombre Completo o Empresa (Consignatario en Guías) *
+                    </label>
+                    <input
+                      id="new-client-nombre"
+                      ref={nombreInputRef}
+                      type="text"
+                      required
+                      aria-invalid={showNombreError}
+                      aria-describedby={showNombreError ? 'new-client-nombre-error' : 'new-client-nombre-hint'}
+                      autoComplete="name"
+                      disabled={isCreatingClient}
+                      value={newClientNombre}
+                      onBlur={() => setTouchedNombre(true)}
+                      onChange={(e) => {
+                        setNewClientNombre(e.target.value);
+                        if (createClientError) onClearCreateFeedback();
+                      }}
+                      placeholder="Ej: AMEX JANIRA AMEX o JANIRA PAREDES"
+                      className="amex-input"
+                      style={{
+                        width: '100%',
+                        height: '40px',
+                        padding: '0 12px',
+                        borderRadius: '8px',
+                        border: `1px solid ${showNombreError ? '#ef4444' : '#cbd5e1'}`,
+                        fontSize: '13px',
+                        color: '#0f172a',
+                        backgroundColor: showNombreError ? '#fef2f2' : '#ffffff',
+                      }}
+                    />
+                    {showNombreError ? (
+                      <span
+                        id="new-client-nombre-error"
+                        role="alert"
+                        style={{
+                          fontSize: '11.5px',
+                          color: '#dc2626',
+                          fontWeight: 600,
+                          marginTop: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <AlertCircle style={{ width: '12px', height: '12px', flexShrink: 0 }} aria-hidden="true" />
+                        <span>{validation.nombreError}</span>
+                      </span>
+                    ) : (
+                      <span id="new-client-nombre-hint" style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
+                        Debe coincidir con el nombre con el que llegan los paquetes a Miami/Lince.
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="new-client-email"
+                      style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '5px' }}
+                    >
+                      Correo Electrónico del Cliente *
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        id="new-client-email"
+                        ref={emailInputRef}
+                        type="email"
+                        required
+                        aria-invalid={showEmailError}
+                        aria-describedby={showEmailError ? 'new-client-email-error' : undefined}
+                        autoComplete="email"
+                        spellCheck={false}
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        disabled={isCreatingClient}
+                        value={newClientEmail}
+                        onBlur={() => setTouchedEmail(true)}
+                        onChange={(e) => {
+                          setNewClientEmail(e.target.value);
+                          if (createClientError) onClearCreateFeedback();
+                        }}
+                        placeholder="cliente@gmail.com"
+                        className="amex-input"
+                        style={{
+                          width: '100%',
+                          height: '40px',
+                          padding: '0 36px 0 12px',
+                          borderRadius: '8px',
+                          border: `1px solid ${showEmailError ? '#ef4444' : showEmailValid ? '#10b981' : '#cbd5e1'}`,
+                          fontSize: '13px',
+                          color: '#0f172a',
+                          backgroundColor: showEmailError ? '#fef2f2' : '#ffffff',
+                        }}
+                      />
+                      {showEmailValid && (
+                        <CheckCircle2
+                          aria-hidden="true"
+                          style={{
+                            width: '16px',
+                            height: '16px',
+                            color: '#10b981',
+                            position: 'absolute',
+                            right: '11px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                      )}
+                      {showEmailError && (
+                        <AlertCircle
+                          aria-hidden="true"
+                          style={{
+                            width: '16px',
+                            height: '16px',
+                            color: '#ef4444',
+                            position: 'absolute',
+                            right: '11px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                      )}
+                    </div>
+                    {showEmailError && (
+                      <span
+                        id="new-client-email-error"
+                        role="alert"
+                        style={{
+                          fontSize: '11.5px',
+                          color: '#dc2626',
+                          fontWeight: 600,
+                          marginTop: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <span>{validation.emailError}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      backgroundColor: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      borderRadius: '9px',
+                      padding: '9px 11px',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '8px',
+                    }}
+                  >
+                    <ShieldCheck style={{ width: '16px', height: '16px', color: '#16a34a', flexShrink: 0, marginTop: '1px' }} aria-hidden="true" />
+                    <div style={{ fontSize: '11.5px', color: '#166534', lineHeight: 1.4 }}>
+                      <strong>Activación automática sin contraseña:</strong> AMEX enviará un correo oficial con enlace seguro para que el cliente defina su clave.
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloque 2: Permisos y Alertas Email */}
+                <div
+                  style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '12px',
+                    padding: '15px 16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <SectionBadge num="2" color="#0284c7" bg="#f0f9ff" border="#bae6fd" />
+                    <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                      Módulos y Alertas Automáticas
+                    </span>
+                  </div>
+
+                  {/* Switch moderno: Rótulos y Boletas */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={newClientAccesoRotulos}
+                    disabled={isCreatingClient}
+                    onClick={() => setNewClientAccesoRotulos((prev) => !prev)}
+                    className="amex-focus-ring"
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      backgroundColor: newClientAccesoRotulos ? '#ecfdf5' : '#f8fafc',
+                      border: `1px solid ${newClientAccesoRotulos ? '#86efac' : '#e2e8f0'}`,
+                      cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease',
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'flex-start', gap: '9px', minWidth: 0 }}>
+                      <Tags
+                        style={{
+                          width: '15px',
+                          height: '15px',
+                          color: newClientAccesoRotulos ? '#059669' : '#64748b',
+                          flexShrink: 0,
+                          marginTop: '2px',
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <span style={{ fontSize: '12.5px', fontWeight: 700, color: newClientAccesoRotulos ? '#065f46' : '#1e293b' }}>
+                          Módulo &quot;Rótulos y Boletas&quot;
+                        </span>
+                        <span style={{ fontSize: '11px', color: newClientAccesoRotulos ? '#047857' : '#64748b', lineHeight: 1.3 }}>
+                          {newClientAccesoRotulos
+                            ? 'Habilitado: el cliente podrá ver y crear avisos de despacho.'
+                            : 'Oculto por defecto. Actívalo solo si requiere avisos de despacho.'}
+                        </span>
+                      </span>
+                    </span>
+
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '38px',
+                        height: '22px',
+                        borderRadius: '999px',
+                        backgroundColor: newClientAccesoRotulos ? '#10b981' : '#cbd5e1',
+                        padding: '2px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: newClientAccesoRotulos ? 'flex-end' : 'flex-start',
+                        flexShrink: 0,
+                        transition: 'background-color 0.15s ease',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          backgroundColor: '#ffffff',
+                          boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+                        }}
+                      />
+                    </span>
+                  </button>
+
+                  {/* Alertas automáticas por correo */}
+                  <div
+                    style={{
+                      padding: '11px 12px',
+                      borderRadius: '10px',
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Mail style={{ width: '14px', height: '14px', color: '#0284c7', flexShrink: 0 }} aria-hidden="true" />
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
+                          Alertas automáticas por correo
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b' }}>
+                        {activeAlertLabels.length}/3 activas
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '7px' }}>
+                      {[
+                        {
+                          label: 'Recibido',
+                          sub: 'Tiempo real',
+                          active: newClientNotifRecibido,
+                          toggle: () => setNewClientNotifRecibido((v) => !v),
+                          activeBg: '#fff7ed',
+                          activeBorder: '#fdba74',
+                          activeText: '#c2410c',
+                          dot: '#ea580c',
+                        },
+                        {
+                          label: 'Enviado',
+                          sub: 'Nocturno',
+                          active: newClientNotifEnviado,
+                          toggle: () => setNewClientNotifEnviado((v) => !v),
+                          activeBg: '#eff6ff',
+                          activeBorder: '#93c5fd',
+                          activeText: '#1d4ed8',
+                          dot: '#2563eb',
+                        },
+                        {
+                          label: 'Entregado',
+                          sub: 'Nocturno',
+                          active: newClientNotifEntregado,
+                          toggle: () => setNewClientNotifEntregado((v) => !v),
+                          activeBg: '#ecfdf5',
+                          activeBorder: '#86efac',
+                          activeText: '#047857',
+                          dot: '#059669',
+                        },
+                      ].map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          role="switch"
+                          aria-checked={item.active}
+                          disabled={isCreatingClient}
+                          onClick={item.toggle}
+                          className="amex-focus-ring"
+                          style={{
+                            padding: '8px 8px',
+                            borderRadius: '9px',
+                            border: `1px solid ${item.active ? item.activeBorder : '#cbd5e1'}`,
+                            backgroundColor: item.active ? item.activeBg : '#ffffff',
+                            color: item.active ? item.activeText : '#475569',
+                            cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                            textAlign: 'left',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '2px',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                            <span style={{ fontSize: '11.5px', fontWeight: 800 }}>{item.label}</span>
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: '8px',
+                                height: '8px',
+                                borderRadius: '50%',
+                                backgroundColor: item.active ? item.dot : '#cbd5e1',
+                                flexShrink: 0,
+                              }}
+                            />
+                          </span>
+                          <span style={{ fontSize: '10px', fontWeight: 600, opacity: 0.85 }}>{item.sub}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <span style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>
+                      <strong>Enviado</strong> y <strong>Entregado</strong> se consolidan a las{' '}
+                      <strong>{formatPeruTimeLabel(nightlyDigestHora, nightlyDigestMinuto)}</strong> (Hora Perú).
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* COLUMNA DERECHA: Matching de Paquetes TIB + Simulador en Vivo */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div
+                  style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '12px',
+                    padding: '15px 16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '11px',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <SectionBadge num="3" />
+                      <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                        Matching de Paquetes TIB
+                      </span>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        color: '#c2410c',
+                        backgroundColor: '#fff7ed',
+                        border: '1px solid #fed7aa',
+                        borderRadius: '999px',
+                        padding: '2px 9px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Search style={{ width: '11px', height: '11px' }} aria-hidden="true" />
+                      {tibCatalogTotal > 0
+                        ? `${tibCatalogTotal.toLocaleString()} en catálogo TIB`
+                        : 'Catálogo TIB en vivo'}
+                    </span>
+                  </div>
+
+                  {/* Buscador dedicado */}
                   <TibConsigneeSearchInput
                     selectedKeywords={newClientKeywordsList}
                     assignedConsigneeMap={assignedConsigneeMap}
@@ -536,64 +906,110 @@ export default function AdminClientModals({
                   />
 
                   {/* Chips seleccionados */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '6px',
-                      minHeight: '36px',
-                      padding: '8px',
-                      backgroundColor: '#ffffff',
-                      borderRadius: '8px',
-                      border: '1px solid #e2e8f0',
-                      alignItems: 'center',
-                    }}
-                  >
-                    {newClientKeywordsList.length === 0 ? (
-                      <span style={{ fontSize: '11.5px', color: '#94a3b8', fontStyle: 'italic' }}>
-                        Sin variaciones agregadas todavía (si lo dejas vacío se usará el Nombre Completo).
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: '#475569' }}>
+                        <Tag style={{ width: '12px', height: '12px', color: '#ff5722' }} aria-hidden="true" />
+                        <span>Consignatarios exactos ({newClientKeywordsList.length})</span>
                       </span>
-                    ) : (
-                      newClientKeywordsList.map((kw, idx) => (
-                        <span
-                          key={kw}
+                      {newClientKeywordsList.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={isCreatingClient}
+                          onClick={() => setNewClientKeywordsList([])}
                           style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            backgroundColor: '#fff7ed',
-                            color: '#c2410c',
-                            border: '1px solid #fed7aa',
-                            borderRadius: '6px',
-                            padding: '3px 8px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            wordBreak: 'break-word',
+                            background: 'none',
+                            border: 'none',
+                            color: '#64748b',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            padding: 0,
                           }}
                         >
-                          <span>{kw}</span>
-                          <button
-                            type="button"
-                            disabled={isCreatingClient}
-                            onClick={() => handleRemoveKeywordChip(idx)}
-                            aria-label={`Quitar variación ${kw}`}
-                            className="amex-focus-ring"
+                          Limpiar
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '6px',
+                        minHeight: '42px',
+                        padding: '8px 10px',
+                        backgroundColor: '#f8fafc',
+                        borderRadius: '9px',
+                        border: '1px solid #e2e8f0',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {newClientKeywordsList.length === 0 ? (
+                        fallbackPreviewName ? (
+                          <span
                             style={{
-                              background: 'none',
-                              border: 'none',
-                              color: '#c2410c',
-                              cursor: 'pointer',
-                              padding: '1px',
                               display: 'inline-flex',
                               alignItems: 'center',
-                              borderRadius: '4px',
+                              gap: '6px',
+                              padding: '3px 9px',
+                              borderRadius: '6px',
+                              border: '1px dashed #cbd5e1',
+                              backgroundColor: '#ffffff',
+                              color: '#475569',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
                             }}
                           >
-                            <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
-                          </button>
-                        </span>
-                      ))
-                    )}
+                            <span style={{ color: '#94a3b8', fontWeight: 700 }}>Automático:</span>
+                            <span>{fallbackPreviewName}</span>
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '11.5px', color: '#94a3b8', fontStyle: 'italic' }}>
+                            Sin variaciones todavía (si lo dejas vacío se usará el Nombre Completo).
+                          </span>
+                        )
+                      ) : (
+                        newClientKeywordsList.map((kw, idx) => (
+                          <span
+                            key={kw}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              backgroundColor: '#fff7ed',
+                              color: '#c2410c',
+                              border: '1px solid #fed7aa',
+                              borderRadius: '6px',
+                              padding: '3px 8px',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            <span>{kw}</span>
+                            <button
+                              type="button"
+                              disabled={isCreatingClient}
+                              onClick={() => handleRemoveKeywordChip(idx)}
+                              aria-label={`Quitar variación ${kw}`}
+                              className="amex-focus-ring"
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: '#c2410c',
+                                cursor: 'pointer',
+                                padding: '1px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
+                            </button>
+                          </span>
+                        ))
+                      )}
+                    </div>
                   </div>
 
                   {/* Entrada manual de variaciones adicionales */}
@@ -615,17 +1031,17 @@ export default function AdminClientModals({
                           handleAddManualKeywords();
                         }
                       }}
-                      placeholder="O escribe otra variación manual (Enter o coma para añadir)..."
+                      placeholder="Añadir variación manual (Enter o coma)..."
                       className="amex-input"
                       style={{
-                        flex: '1 1 220px',
+                        flex: '1 1 200px',
                         minWidth: 0,
                         height: '36px',
                         padding: '0 10px',
-                        borderRadius: '6px',
-                        border: '1px solid #d1d5db',
+                        borderRadius: '7px',
+                        border: '1px solid #cbd5e1',
                         fontSize: '12px',
-                        color: '#111827',
+                        color: '#0f172a',
                         backgroundColor: '#ffffff',
                       }}
                     />
@@ -637,9 +1053,9 @@ export default function AdminClientModals({
                       style={{
                         height: '36px',
                         padding: '0 12px',
-                        borderRadius: '6px',
+                        borderRadius: '7px',
                         border: '1px solid #cbd5e1',
-                        backgroundColor: manualKeywordInput.trim() ? '#1e293b' : '#f1f5f9',
+                        backgroundColor: manualKeywordInput.trim() ? '#0f172a' : '#f1f5f9',
                         color: manualKeywordInput.trim() ? '#ffffff' : '#94a3b8',
                         fontSize: '12px',
                         fontWeight: 700,
@@ -655,288 +1071,166 @@ export default function AdminClientModals({
                     </button>
                   </div>
 
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>
-                    Coincidencia <strong>exacta</strong> del nombre del consignatario (evita cruces con homónimos como AMEX BRIGITTE CORDOVA).
+                  <span style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>
+                    Coincidencia <strong>exacta</strong> del nombre del consignatario (evita cruces con homónimos).
                   </span>
-                </div>
 
-                {/* Sección Avanzada: Siglas / Prefijos de Agencia (Palabra Completa) */}
-                <div
-                  style={{
-                    backgroundColor: '#faf5ff',
-                    border: '1px solid #e9d5ff',
-                    borderRadius: '10px',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={showAgencySection || newClientGroupKeywordsList.length > 0}
-                    onClick={() => setShowAgencySection((v) => !v)}
-                    className="amex-focus-ring"
+                  {/* Acordeón: Siglas / Prefijos de Agencia */}
+                  <div
                     style={{
-                      width: '100%',
-                      background: 'none',
-                      border: 'none',
-                      padding: '10px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      cursor: 'pointer',
-                      textAlign: 'left',
+                      backgroundColor: '#faf5ff',
+                      border: '1px solid #e9d5ff',
+                      borderRadius: '9px',
+                      overflow: 'hidden',
                     }}
                   >
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#6d28d9' }}>
-                      Siglas / Prefijos de Agencia — Solo Couriers (Opcional)
-                      {newClientGroupKeywordsList.length > 0 ? ` (${newClientGroupKeywordsList.length})` : ''}
-                    </span>
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#7c3aed' }}>
-                      {showAgencySection ? 'Ocultar' : 'Configurar'}
-                    </span>
-                  </button>
-
-                  {(showAgencySection || newClientGroupKeywordsList.length > 0) && (
-                    <div
+                    <button
+                      type="button"
+                      aria-expanded={showAgencySection || newClientGroupKeywordsList.length > 0}
+                      onClick={() => setShowAgencySection((v) => !v)}
+                      className="amex-focus-ring"
                       style={{
-                        borderTop: '1px solid #e9d5ff',
-                        padding: '10px 14px 12px',
+                        width: '100%',
+                        background: 'none',
+                        border: 'none',
+                        padding: '9px 12px',
                         display: 'flex',
-                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
                         gap: '8px',
+                        cursor: 'pointer',
+                        textAlign: 'left',
                       }}
                     >
-                      <p style={{ margin: 0, fontSize: '11.5px', color: '#5b21b6', lineHeight: 1.4 }}>
-                        Úsalo solo para agencias/couriers (ej. <strong>RUTA</strong>, <strong>AMC</strong>, <strong>MDS</strong>). Busca por <strong>palabra completa</strong>, así <em>AURA</em> jamás coincide con <em>LAURA</em>.
-                      </p>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#6d28d9' }}>
+                        Siglas / Prefijos de Agencia — Couriers (Opcional)
+                        {newClientGroupKeywordsList.length > 0 ? ` (${newClientGroupKeywordsList.length})` : ''}
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        style={{
+                          width: '14px',
+                          height: '14px',
+                          color: '#7c3aed',
+                          transform: showAgencySection || newClientGroupKeywordsList.length > 0 ? 'rotate(180deg)' : 'none',
+                          transition: 'transform 0.15s ease',
+                          flexShrink: 0,
+                        }}
+                      />
+                    </button>
 
-                      {newClientGroupKeywordsList.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                          {newClientGroupKeywordsList.map((kw, idx) => (
-                            <span
-                              key={kw}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                backgroundColor: '#f3e8ff',
-                                color: '#6b21a8',
-                                border: '1px solid #d8b4fe',
-                                borderRadius: '6px',
-                                padding: '3px 8px',
-                                fontSize: '11.5px',
-                                fontWeight: 700,
-                              }}
-                            >
-                              <span>Sigla: {kw}</span>
-                              <button
-                                type="button"
-                                disabled={isCreatingClient}
-                                onClick={() => handleRemoveGroupKeywordChip(idx)}
-                                aria-label={`Quitar sigla ${kw}`}
-                                className="amex-focus-ring"
-                                style={{ background: 'none', border: 'none', color: '#6b21a8', cursor: 'pointer', padding: '1px', display: 'inline-flex', borderRadius: '4px' }}
+                    {(showAgencySection || newClientGroupKeywordsList.length > 0) && (
+                      <div
+                        style={{
+                          borderTop: '1px solid #e9d5ff',
+                          padding: '9px 12px 11px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <p style={{ margin: 0, fontSize: '11px', color: '#5b21b6', lineHeight: 1.4 }}>
+                          Solo para agencias/couriers (ej. <strong>RUTA</strong>, <strong>AMC</strong>, <strong>MDS</strong>). Busca por <strong>palabra completa</strong>.
+                        </p>
+
+                        {newClientGroupKeywordsList.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {newClientGroupKeywordsList.map((kw, idx) => (
+                              <span
+                                key={kw}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  backgroundColor: '#f3e8ff',
+                                  color: '#6b21a8',
+                                  border: '1px solid #d8b4fe',
+                                  borderRadius: '6px',
+                                  padding: '3px 8px',
+                                  fontSize: '11.5px',
+                                  fontWeight: 700,
+                                }}
                               >
-                                <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                                <span>Sigla: {kw}</span>
+                                <button
+                                  type="button"
+                                  disabled={isCreatingClient}
+                                  onClick={() => handleRemoveGroupKeywordChip(idx)}
+                                  aria-label={`Quitar sigla ${kw}`}
+                                  className="amex-focus-ring"
+                                  style={{ background: 'none', border: 'none', color: '#6b21a8', cursor: 'pointer', padding: '1px', display: 'inline-flex', borderRadius: '4px' }}
+                                >
+                                  <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
 
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
-                          aria-label="Añadir sigla o prefijo de agencia"
-                          autoComplete="off"
-                          spellCheck={false}
-                          autoCorrect="off"
-                          autoCapitalize="none"
-                          disabled={isCreatingClient}
-                          value={groupKeywordInput}
-                          onChange={(e) => setGroupKeywordInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (isImeComposingEvent(e)) return;
-                            if (e.key === 'Enter' || e.key === ',') {
-                              e.preventDefault();
-                              handleAddGroupKeywords();
-                            }
-                          }}
-                          placeholder="Ej: RUTA, AMC, MDS (mín. 3 letras)..."
-                          className="amex-input"
-                          style={{
-                            flex: '1 1 200px',
-                            minWidth: 0,
-                            height: '35px',
-                            padding: '0 10px',
-                            borderRadius: '6px',
-                            border: '1px solid #d8b4fe',
-                            fontSize: '12px',
-                            backgroundColor: '#ffffff',
-                          }}
-                        />
-                        <button
-                          type="button"
-                          disabled={isCreatingClient || !groupKeywordInput.trim()}
-                          onClick={() => handleAddGroupKeywords()}
-                          className="amex-focus-ring"
-                          style={{
-                            height: '35px',
-                            padding: '0 12px',
-                            borderRadius: '6px',
-                            border: 'none',
-                            backgroundColor: groupKeywordInput.trim() ? '#7c3aed' : '#ede9fe',
-                            color: groupKeywordInput.trim() ? '#ffffff' : '#a78bfa',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: groupKeywordInput.trim() && !isCreatingClient ? 'pointer' : 'not-allowed',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <Plus style={{ width: '13px', height: '13px' }} aria-hidden="true" />
-                          <span>Añadir sigla</span>
-                        </button>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <input
+                            type="text"
+                            aria-label="Añadir sigla o prefijo de agencia"
+                            autoComplete="off"
+                            spellCheck={false}
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            disabled={isCreatingClient}
+                            value={groupKeywordInput}
+                            onChange={(e) => setGroupKeywordInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (isImeComposingEvent(e)) return;
+                              if (e.key === 'Enter' || e.key === ',') {
+                                e.preventDefault();
+                                handleAddGroupKeywords();
+                              }
+                            }}
+                            placeholder="Ej: RUTA, AMC, MDS (mín. 3 letras)..."
+                            className="amex-input"
+                            style={{
+                              flex: '1 1 180px',
+                              minWidth: 0,
+                              height: '34px',
+                              padding: '0 10px',
+                              borderRadius: '6px',
+                              border: '1px solid #d8b4fe',
+                              fontSize: '12px',
+                              backgroundColor: '#ffffff',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={isCreatingClient || !groupKeywordInput.trim()}
+                            onClick={() => handleAddGroupKeywords()}
+                            className="amex-focus-ring"
+                            style={{
+                              height: '34px',
+                              padding: '0 11px',
+                              borderRadius: '6px',
+                              border: 'none',
+                              backgroundColor: groupKeywordInput.trim() ? '#7c3aed' : '#ede9fe',
+                              color: groupKeywordInput.trim() ? '#ffffff' : '#a78bfa',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              cursor: groupKeywordInput.trim() && !isCreatingClient ? 'pointer' : 'not-allowed',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <Plus style={{ width: '13px', height: '13px' }} aria-hidden="true" />
+                            <span>Añadir sigla</span>
+                          </button>
+                        </div>
+
+                        {groupInputHint && (
+                          <div style={{ fontSize: '11px', color: '#b45309', fontWeight: 600 }}>
+                            {groupInputHint}
+                          </div>
+                        )}
                       </div>
-
-                      {groupInputHint && (
-                        <div style={{ fontSize: '11px', color: '#b45309', fontWeight: 600 }}>
-                          {groupInputHint}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Opción de acceso al módulo Rótulos y Boletas (oculto por defecto) */}
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                    padding: '10px 14px',
-                    borderRadius: '10px',
-                    backgroundColor: newClientAccesoRotulos ? '#ecfdf5' : '#f8fafc',
-                    border: `1px solid ${newClientAccesoRotulos ? '#a7f3d0' : '#e2e8f0'}`,
-                    cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={newClientAccesoRotulos}
-                    disabled={isCreatingClient}
-                    onChange={(e) => setNewClientAccesoRotulos(e.target.checked)}
-                    style={{ marginTop: '2px', width: '16px', height: '16px', accentColor: '#059669', cursor: 'pointer' }}
-                  />
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <span style={{ fontSize: '12.5px', fontWeight: 700, color: newClientAccesoRotulos ? '#065f46' : '#1e293b' }}>
-                      Habilitar módulo &quot;Rótulos y Boletas&quot; (Opcional)
-                    </span>
-                    <span style={{ fontSize: '11px', color: newClientAccesoRotulos ? '#047857' : '#64748b', lineHeight: 1.35 }}>
-                      Por defecto está oculto para los clientes. Márcalo solo si este cliente ya debe ver y crear avisos de despacho.
-                    </span>
-                  </span>
-                </label>
-
-                {/* Alertas por correo electrónico (solo Recibido activo por defecto) */}
-                <div
-                  style={{
-                    padding: '11px 14px',
-                    borderRadius: '10px',
-                    backgroundColor: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Mail style={{ width: '14px', height: '14px', color: '#0284c7', flexShrink: 0 }} aria-hidden="true" />
-                    <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
-                      Alertas automáticas por correo
-                    </span>
+                    )}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '5px 10px',
-                        borderRadius: '999px',
-                        backgroundColor: newClientNotifRecibido ? '#fff7ed' : '#ffffff',
-                        border: `1px solid ${newClientNotifRecibido ? '#fdba74' : '#cbd5e1'}`,
-                        color: newClientNotifRecibido ? '#c2410c' : '#475569',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={newClientNotifRecibido}
-                        disabled={isCreatingClient}
-                        onChange={(e) => setNewClientNotifRecibido(e.target.checked)}
-                        style={{ width: '14px', height: '14px', accentColor: '#ea580c', cursor: 'pointer' }}
-                      />
-                      <span>Recibido (tiempo real)</span>
-                    </label>
-
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '5px 10px',
-                        borderRadius: '999px',
-                        backgroundColor: newClientNotifEnviado ? '#eff6ff' : '#ffffff',
-                        border: `1px solid ${newClientNotifEnviado ? '#93c5fd' : '#cbd5e1'}`,
-                        color: newClientNotifEnviado ? '#1d4ed8' : '#475569',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={newClientNotifEnviado}
-                        disabled={isCreatingClient}
-                        onChange={(e) => setNewClientNotifEnviado(e.target.checked)}
-                        style={{ width: '14px', height: '14px', accentColor: '#2563eb', cursor: 'pointer' }}
-                      />
-                      <span>Enviado (nocturno)</span>
-                    </label>
-
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '5px 10px',
-                        borderRadius: '999px',
-                        backgroundColor: newClientNotifEntregado ? '#ecfdf5' : '#ffffff',
-                        border: `1px solid ${newClientNotifEntregado ? '#86efac' : '#cbd5e1'}`,
-                        color: newClientNotifEntregado ? '#047857' : '#475569',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={newClientNotifEntregado}
-                        disabled={isCreatingClient}
-                        onChange={(e) => setNewClientNotifEntregado(e.target.checked)}
-                        style={{ width: '14px', height: '14px', accentColor: '#059669', cursor: 'pointer' }}
-                      />
-                      <span>Entregado (nocturno)</span>
-                    </label>
-                  </div>
-                  <span style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>
-                    Por defecto solo <strong>Recibido</strong> inicia activo. <strong>Enviado</strong> y <strong>Entregado</strong> se consolidan en correos separados a las{' '}
-                    <strong>{formatPeruTimeLabel(nightlyDigestHora, nightlyDigestMinuto)}</strong> (Hora Perú).
-                  </span>
                 </div>
 
                 {/* Simulador de impacto en vivo */}
@@ -948,72 +1242,132 @@ export default function AdminClientModals({
                   applyFallbackWhenEmpty
                 />
               </div>
+            </div>
+          </div>
 
-              {/* Pie fijo del modal (siempre visible, sin ocultarse tras el dropdown ni requerir scroll) */}
-              <div
+          {/* Pie fijo inteligente */}
+          <div
+            style={{
+              flexShrink: 0,
+              padding: '13px 22px',
+              borderTop: '1px solid #e2e8f0',
+              backgroundColor: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            {/* Resumen en vivo de configuración */}
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', minWidth: 0 }}>
+              <span
                 style={{
-                  flexShrink: 0,
-                  padding: '14px 20px',
-                  borderTop: '1px solid #e5e7eb',
-                  backgroundColor: '#f8fafc',
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  justifyContent: 'flex-end',
-                  flexWrap: 'wrap',
-                  gap: '10px',
+                  gap: '5px',
+                  padding: '4px 9px',
+                  borderRadius: '999px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  color: '#334155',
+                  fontSize: '11px',
+                  fontWeight: 700,
                 }}
               >
-                <button
-                  type="button"
-                  disabled={isCreatingClient}
-                  onClick={onCloseAddClientModal}
-                  className="amex-focus-ring"
+                <Sparkles style={{ width: '11px', height: '11px', color: '#ff5722' }} aria-hidden="true" />
+                <span>
+                  {totalRulesCount > 0
+                    ? `${totalRulesCount} ${totalRulesCount === 1 ? 'regla' : 'reglas'} TIB`
+                    : 'Regla automática por nombre'}
+                </span>
+              </span>
+
+              <span
+                style={{
+                  padding: '4px 9px',
+                  borderRadius: '999px',
+                  backgroundColor: activeAlertLabels.length > 0 ? '#eff6ff' : '#f8fafc',
+                  border: `1px solid ${activeAlertLabels.length > 0 ? '#bfdbfe' : '#e2e8f0'}`,
+                  color: activeAlertLabels.length > 0 ? '#1d4ed8' : '#64748b',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                }}
+              >
+                {activeAlertLabels.length > 0
+                  ? `Email: ${activeAlertLabels.join(' · ')}`
+                  : 'Sin alertas email'}
+              </span>
+
+              {newClientAccesoRotulos && (
+                <span
                   style={{
-                    minHeight: '40px',
-                    padding: '8px 18px',
-                    borderRadius: '6px',
-                    border: '1px solid #d1d5db',
-                    backgroundColor: '#ffffff',
-                    color: '#374151',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {showCloseLabel ? 'Cerrar' : 'Cancelar'}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingClient}
-                  className="amex-focus-ring"
-                  style={{
-                    minHeight: '40px',
-                    padding: '8px 22px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    backgroundColor: '#ff5722',
-                    color: '#ffffff',
-                    fontSize: '13px',
+                    padding: '4px 9px',
+                    borderRadius: '999px',
+                    backgroundColor: '#ecfdf5',
+                    border: '1px solid #a7f3d0',
+                    color: '#047857',
+                    fontSize: '11px',
                     fontWeight: 700,
-                    cursor: isCreatingClient ? 'not-allowed' : 'pointer',
-                    opacity: isCreatingClient ? 0.85 : 1,
-                    boxShadow: '0 2px 4px rgba(255, 87, 34, 0.3)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
                   }}
                 >
-                    {isCreatingClient ? (
-                      <>
-                        <div aria-hidden="true" style={{ width: '14px', height: '14px', border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-                        <span>Creando cuenta...</span>
-                      </>
-                    ) : (
-                      <span>Guardar y Vincular Paquetes</span>
-                    )}
-                  </button>
-                </div>
-              </form>
+                  Rótulos activo
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
+              <button
+                type="button"
+                disabled={isCreatingClient}
+                onClick={onCloseAddClientModal}
+                className="amex-focus-ring"
+                style={{
+                  minHeight: '40px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isCreatingClient || validation.isDuplicateEmail}
+                className="amex-focus-ring"
+                style={{
+                  minHeight: '40px',
+                  padding: '8px 20px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background:
+                    isCreatingClient || validation.isDuplicateEmail
+                      ? '#94a3b8'
+                      : 'linear-gradient(135deg, #ff5722 0%, #ea580c 100%)',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: isCreatingClient || validation.isDuplicateEmail ? 'not-allowed' : 'pointer',
+                  boxShadow:
+                    isCreatingClient || validation.isDuplicateEmail
+                      ? 'none'
+                      : '0 4px 12px rgba(255, 87, 34, 0.32)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                }}
+              >
+                <span>Guardar y Vincular Paquetes</span>
+                <ArrowRight style={{ width: '15px', height: '15px' }} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </form>
       </NativeModalDialog>
 
       {/* Modal Confirmación de Desactivación de Cuenta */}

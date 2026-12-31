@@ -42,6 +42,8 @@ import {
 import { ConfigTableSkeletonRows } from '@/components/ui/PortalSkeletons';
 import TablePaginationBar from '@/components/ui/TablePaginationBar';
 import InternalStaffPanel from '@/components/admin/InternalStaffPanel';
+import ClientCreationProgressCard from '@/components/admin/ClientCreationProgressCard';
+import type { ClientCreationJobState } from '@/lib/portal/clientCreation';
 import {
   ClientePortalItem,
   formatDateTimeTIB,
@@ -176,6 +178,14 @@ export interface AdminConfigViewProps {
   onSaveNightlyDigestSchedule: (hora: number, minuto: 0 | 30) => void;
   onRequestDeactivateClient: (client: ClientePortalItem) => void;
   onAssignTibClientToPortal: (client: TibCatalogClient) => void;
+  creationJob?: ClientCreationJobState | null;
+  highlightedClientId?: string | null;
+  isCreatingClient?: boolean;
+  isResendingCreatedEmail?: boolean;
+  onDismissCreationJob?: () => void;
+  onRetryCreationJob?: () => void;
+  onEditCreationJobInModal?: () => void;
+  onResendCreatedClientEmail?: (email: string) => void;
 }
 
 export default function AdminConfigView({
@@ -222,6 +232,14 @@ export default function AdminConfigView({
   onSaveNightlyDigestSchedule,
   onRequestDeactivateClient,
   onAssignTibClientToPortal,
+  creationJob = null,
+  highlightedClientId = null,
+  isCreatingClient = false,
+  isResendingCreatedEmail = false,
+  onDismissCreationJob,
+  onRetryCreationJob,
+  onEditCreationJobInModal,
+  onResendCreatedClientEmail,
 }: AdminConfigViewProps) {
   const tibTableRef = React.useRef<HTMLDivElement | null>(null);
   const tibTotalPages = Math.max(1, Math.ceil(tibCatalogTotal / 15));
@@ -404,24 +422,46 @@ export default function AdminConfigView({
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <button
                 type="button"
+                disabled={isCreatingClient}
                 onClick={onOpenAddClientModal}
+                className="amex-focus-ring"
+                title={isCreatingClient ? 'Hay un registro de cliente en curso...' : 'Registrar un nuevo cliente en el portal'}
                 style={{
-                  backgroundColor: '#ff5722',
+                  backgroundColor: isCreatingClient ? '#94a3b8' : '#ff5722',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: '6px',
+                  borderRadius: '7px',
                   padding: '8px 18px',
                   fontSize: '13px',
                   fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 4px rgba(255,87,34,0.25)',
+                  cursor: isCreatingClient ? 'not-allowed' : 'pointer',
+                  boxShadow: isCreatingClient ? 'none' : '0 2px 6px rgba(255,87,34,0.28)',
                 }}
               >
-                <UserPlus style={{ width: '15px', height: '15px' }} aria-hidden="true" />
-                <span>Agregar Cliente</span>
+                {isCreatingClient ? (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: '13px',
+                        height: '13px',
+                        border: '2px solid #ffffff',
+                        borderTopColor: 'transparent',
+                        borderRadius: '50%',
+                        animation: 'spin 0.9s linear infinite',
+                      }}
+                    />
+                    <span>Registrando...</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus style={{ width: '15px', height: '15px' }} aria-hidden="true" />
+                    <span>Agregar Cliente</span>
+                  </>
+                )}
               </button>
             </div>
           )}
@@ -512,6 +552,18 @@ export default function AdminConfigView({
         {/* Contenido Sub-Pestaña 1: Usuarios Creados */}
         {configSubTab === 'usuarios' && (
           <div>
+            {creationJob && onDismissCreationJob && onRetryCreationJob && onEditCreationJobInModal && onResendCreatedClientEmail && (
+              <ClientCreationProgressCard
+                job={creationJob}
+                isResendingEmail={isResendingCreatedEmail}
+                onDismiss={onDismissCreationJob}
+                onRetry={onRetryCreationJob}
+                onEditInModal={onEditCreationJobInModal}
+                onAddAnother={onOpenAddClientModal}
+                onResendActivationEmail={onResendCreatedClientEmail}
+              />
+            )}
+
             {resendNotice && (
               <div
                 role={resendNotice.type === 'error' ? 'alert' : 'status'}
@@ -772,11 +824,37 @@ export default function AdminConfigView({
                       </td>
                     </tr>
                   ) : (
-                    sortedClientsList.map((c, idx) => (
-                      <tr key={c.id} style={{ borderBottom: '1px solid #f3f4f6', backgroundColor: idx % 2 === 0 ? '#ffffff' : '#fafbfc' }}>
+                    sortedClientsList.map((c, idx) => {
+                      const isNewlyCreatedRow = highlightedClientId === c.id;
+                      return (
+                      <tr
+                        key={c.id}
+                        className={isNewlyCreatedRow ? 'amex-row-highlight' : undefined}
+                        style={{
+                          borderBottom: '1px solid #f3f4f6',
+                          backgroundColor: isNewlyCreatedRow ? undefined : idx % 2 === 0 ? '#ffffff' : '#fafbfc',
+                        }}
+                      >
                         <td style={{ padding: '12px 14px', fontWeight: 700, color: '#111827' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                             <span>{c.nombre_completo}</span>
+                            {isNewlyCreatedRow && (
+                              <span
+                                style={{
+                                  backgroundColor: '#ffedd5',
+                                  color: '#c2410c',
+                                  border: '1px solid #fdba74',
+                                  padding: '1px 7px',
+                                  borderRadius: '999px',
+                                  fontSize: '10px',
+                                  fontWeight: 800,
+                                  textTransform: 'uppercase',
+                                  letterSpacing: '0.35px',
+                                }}
+                              >
+                                Nuevo
+                              </span>
+                            )}
                             {isSuperadminEmail(c.email) && (
                               <span style={{ backgroundColor: '#ff5722', color: '#ffffff', padding: '1px 7px', borderRadius: '4px', fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                                 Superadmin
@@ -1293,7 +1371,8 @@ export default function AdminConfigView({
                           </div>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

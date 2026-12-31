@@ -311,9 +311,80 @@ dialog.amex-native-dialog-dark::backdrop {
   transition: opacity 180ms ease-out;
 }
 
+/* Modal panorámico de 2 columnas para registro de clientes */
+.amex-client-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 820px) {
+  .amex-client-modal-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 18px;
+  }
+}
+
+/* Stepper visual de progreso de alta de cliente en Directorio */
+.amex-creation-stepper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .amex-creation-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@keyframes amexCreationCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.amex-creation-card-enter {
+  animation: amexCreationCardEnter 220ms ease-out;
+}
+
+@keyframes amexRowHighlightFade {
+  0% {
+    background-color: #ffedd5;
+    box-shadow: inset 3px 0 0 #ff5722;
+  }
+  65% {
+    background-color: #fff7ed;
+    box-shadow: inset 3px 0 0 #ff5722;
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+
+.amex-row-highlight {
+  animation: amexRowHighlightFade 6.5s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .amex-photo-fade {
+  .amex-photo-fade,
+  .amex-creation-card-enter,
+  .amex-row-highlight {
     transition: none;
+    animation: none;
+  }
+
+  .amex-row-highlight {
+    background-color: #fff7ed;
+    box-shadow: inset 3px 0 0 #ff5722;
   }
 }
 

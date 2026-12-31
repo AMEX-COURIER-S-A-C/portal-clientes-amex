@@ -20,6 +20,16 @@ import {
   DEFAULT_NIGHTLY_DIGEST_CONFIG,
   type ClientEmailNotifPrefs,
 } from '@/lib/portal/emailNotifications';
+import {
+  applyCreationStreamEvent,
+  createInitialCreationJob,
+  doesSearchQueryHideClient,
+  parseNdjsonLines,
+  validateClientCreationDraft,
+  type ClientCreationDraft,
+  type ClientCreationJobState,
+  type ClientCreationStreamEvent,
+} from '@/lib/portal/clientCreation';
 
 export default function ConfiguracionPage() {
   const router = useRouter();
@@ -50,8 +60,11 @@ export default function ConfiguracionPage() {
     DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado
   );
   const [isCreatingClient, setIsCreatingClient] = useState(false);
-  const [createClientSuccess, setCreateClientSuccess] = useState<string | null>(null);
   const [createClientError, setCreateClientError] = useState<string | null>(null);
+  const [creationJob, setCreationJob] = useState<ClientCreationJobState | null>(null);
+  const [highlightedClientId, setHighlightedClientId] = useState<string | null>(null);
+  const [isResendingCreatedEmail, setIsResendingCreatedEmail] = useState(false);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Reenvío y restablecimiento
   const [resendingEmail, setResendingEmail] = useState<string | null>(null);
@@ -201,9 +214,27 @@ export default function ConfiguracionPage() {
     setNewClientNotifRecibido(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_recibido);
     setNewClientNotifEnviado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_enviado);
     setNewClientNotifEntregado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado);
-    setCreateClientSuccess(null);
     setCreateClientError(null);
     setIsTibDropdownOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerRowHighlight = useCallback((clientId: string) => {
+    if (highlightTimerRef.current) {
+      clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedClientId(clientId);
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedClientId(null);
+      highlightTimerRef.current = null;
+    }, 6800);
   }, []);
 
   const handleCloseAddClientModal = useCallback(() => {
@@ -325,60 +356,215 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const existingClientEmails = useMemo(
+    () => clientsList.map((c) => c.email).filter(Boolean),
+    [clientsList]
+  );
+
+  const runClientCreationStream = useCallback(
+    async (draft: ClientCreationDraft) => {
+      setIsCreatingClient(true);
+      setCreateClientError(null);
+      setConfigSubTab('usuarios');
+      setClientSearchQuery((prev) => (doesSearchQueryHideClient(prev, draft) ? '' : prev));
+
+      const initialJob = createInitialCreationJob(draft);
+      setCreationJob(initialJob);
+
+      let latestJob = initialJob;
+      const dispatchEvent = (event: ClientCreationStreamEvent) => {
+        latestJob = applyCreationStreamEvent(latestJob, event);
+        setCreationJob(latestJob);
+      };
+
+      try {
+        const res = await authFetch('/api/crear-usuario', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/x-ndjson, application/json',
+          },
+          body: JSON.stringify(draft),
+        });
+
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => null);
+          const errMsg = errJson?.error || 'Error al crear el usuario cliente';
+          dispatchEvent({ type: 'error', error: errMsg, status: res.status, stage: 'account' });
+          showToast('error', errMsg);
+          return;
+        }
+
+        if (contentType.includes('application/x-ndjson') && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (value) {
+              buffer += decoder.decode(value, { stream: !done });
+              const { events, remaining } = parseNdjsonLines(buffer);
+              buffer = remaining;
+              for (const ev of events) {
+                dispatchEvent(ev);
+              }
+            }
+            if (done) break;
+          }
+
+          if (buffer.trim()) {
+            const { events } = parseNdjsonLines(`${buffer}\n`);
+            for (const ev of events) {
+              dispatchEvent(ev);
+            }
+          }
+        } else {
+          // Fallback para respuestas JSON estándar
+          const data = await res.json();
+          dispatchEvent({
+            type: 'done',
+            success: true,
+            user: data.user,
+            email_enviado: Boolean(data.email_enviado),
+            email_error: data.email_error ?? null,
+            paquetes_vinculados: typeof data.paquetes_vinculados === 'number' ? data.paquetes_vinculados : 0,
+            mensaje:
+              data.mensaje ||
+              `¡Cliente ${data.user?.nombre_completo || draft.nombre_completo} registrado con éxito!`,
+          });
+        }
+
+        if (latestJob.status === 'running') {
+          const fallbackErr = 'La conexión se interrumpió antes de confirmar el registro. Verifica el directorio o reintenta.';
+          dispatchEvent({ type: 'error', error: fallbackErr });
+          showToast('error', fallbackErr);
+          return;
+        }
+
+        if (latestJob.status === 'error') {
+          showToast('error', latestJob.errorMessage || 'Error al crear el usuario cliente');
+          return;
+        }
+
+        const createdId = latestJob.createdUser?.id;
+        await fetchClientsList();
+        refreshSystemCount();
+        if (createdId) {
+          triggerRowHighlight(createdId);
+        }
+
+        showToast(
+          latestJob.status === 'completed_with_warning' ? 'info' : 'success',
+          latestJob.summaryMessage || `Cliente ${draft.nombre_completo} creado correctamente.`
+        );
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Error de conexión al crear el cliente';
+        dispatchEvent({ type: 'error', error: msg });
+        showToast('error', msg);
+      } finally {
+        setIsCreatingClient(false);
+      }
+    },
+    [fetchClientsList, refreshSystemCount, showToast, triggerRowHighlight]
+  );
+
   const handleCreateClientSubmit = async (
     exactKeywordsToSubmit: string[],
     groupKeywordsToSubmit: string[]
   ) => {
-    setIsCreatingClient(true);
-    setCreateClientError(null);
-    setCreateClientSuccess(null);
+    if (isCreatingClient) return;
 
-    try {
-      const res = await authFetch('/api/crear-usuario', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombre_completo: newClientNombre,
-          email: newClientEmail,
-          alias_palabras_clave: exactKeywordsToSubmit,
-          palabras_clave_grupo: groupKeywordsToSubmit,
-          acceso_rotulos: newClientAccesoRotulos,
-          notif_email_recibido: newClientNotifRecibido,
-          notif_email_enviado: newClientNotifEnviado,
-          notif_email_entregado: newClientNotifEntregado,
-        }),
-      });
+    const draft: ClientCreationDraft = {
+      nombre_completo: newClientNombre.trim(),
+      email: newClientEmail.trim().toLowerCase(),
+      alias_palabras_clave: exactKeywordsToSubmit,
+      palabras_clave_grupo: groupKeywordsToSubmit,
+      acceso_rotulos: newClientAccesoRotulos,
+      notif_email_recibido: newClientNotifRecibido,
+      notif_email_enviado: newClientNotifEnviado,
+      notif_email_entregado: newClientNotifEntregado,
+    };
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Error al crear el usuario cliente');
-      }
-
-      const msg =
-        data.mensaje ||
-        `¡Cliente ${data.user.nombre_completo} registrado con éxito! Se vincularon ${data.paquetes_vinculados} paquetes y se envió el correo de activación.`;
-
-      setCreateClientSuccess(msg);
-      showToast('success', msg);
-
-      setNewClientNombre('');
-      setNewClientEmail('');
-      setNewClientKeywordsList([]);
-      setNewClientGroupKeywordsList([]);
-      setNewClientAccesoRotulos(false);
-      setNewClientNotifRecibido(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_recibido);
-      setNewClientNotifEnviado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_enviado);
-      setNewClientNotifEntregado(DEFAULT_CLIENT_EMAIL_NOTIF_PREFS.notif_email_entregado);
-      setIsTibDropdownOpen(false);
-
-      fetchClientsList();
-      refreshSystemCount();
-    } catch (err: any) {
-      setCreateClientError(err.message || 'Error al crear cliente');
-    } finally {
-      setIsCreatingClient(false);
+    const check = validateClientCreationDraft(draft, existingClientEmails);
+    if (!check.valid) {
+      setCreateClientError(check.nombreError || check.emailError);
+      return;
     }
+
+    // Cerrar el modal al instante y limpiar el formulario (el borrador queda respaldado en creationJob)
+    setIsAddClientOpen(false);
+    resetAddClientModalState();
+
+    await runClientCreationStream(draft);
   };
+
+  const handleRetryCreationJob = useCallback(() => {
+    if (!creationJob || isCreatingClient) return;
+    void runClientCreationStream(creationJob.draft);
+  }, [creationJob, isCreatingClient, runClientCreationStream]);
+
+  const handleEditCreationJobInModal = useCallback(() => {
+    if (!creationJob || isCreatingClient) return;
+    const { draft, errorMessage } = creationJob;
+    setNewClientNombre(draft.nombre_completo);
+    setNewClientEmail(draft.email);
+    setNewClientKeywordsList(draft.alias_palabras_clave);
+    setNewClientGroupKeywordsList(draft.palabras_clave_grupo);
+    setNewClientAccesoRotulos(draft.acceso_rotulos);
+    setNewClientNotifRecibido(draft.notif_email_recibido);
+    setNewClientNotifEnviado(draft.notif_email_enviado);
+    setNewClientNotifEntregado(draft.notif_email_entregado);
+    setCreateClientError(errorMessage || null);
+    setIsTibDropdownOpen(false);
+    setCreationJob(null);
+    setIsAddClientOpen(true);
+  }, [creationJob, isCreatingClient]);
+
+  const handleResendCreatedClientEmail = useCallback(
+    async (targetEmail: string) => {
+      if (isResendingCreatedEmail) return;
+      setIsResendingCreatedEmail(true);
+      try {
+        const res = await authFetch('/api/restablecer-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: targetEmail }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || 'No se pudo reenviar el correo de activación');
+        }
+        setCreationJob((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: 'completed',
+                emailSent: true,
+                emailError: null,
+                summaryMessage: `Enlace de activación reenviado exitosamente a ${targetEmail}.`,
+                stages: {
+                  ...prev.stages,
+                  email: {
+                    status: 'done',
+                    detail: `Enlace reenviado a ${targetEmail}`,
+                  },
+                },
+              }
+            : prev
+        );
+        showToast('success', data?.message || `Correo de activación reenviado a ${targetEmail}.`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Error al reenviar correo de activación';
+        showToast('error', msg);
+      } finally {
+        setIsResendingCreatedEmail(false);
+      }
+    },
+    [isResendingCreatedEmail, showToast]
+  );
 
   const handleResetPassword = async (clientEmail: string) => {
     if (resendingEmail) return;
@@ -562,6 +748,7 @@ export default function ConfiguracionPage() {
 
   const handleAssignTibClientToPortal = useCallback(
     (client: TibCatalogClient) => {
+      if (isCreatingClient) return;
       const raw = cleanExactString(client.nombre);
       resetAddClientModalState();
       if (raw) {
@@ -573,7 +760,7 @@ export default function ConfiguracionPage() {
       }
       setIsAddClientOpen(true);
     },
-    [resetAddClientModalState]
+    [isCreatingClient, resetAddClientModalState]
   );
 
   const fetchTibCatalog = useCallback(async (searchQuery = '', page = 1) => {
@@ -706,6 +893,7 @@ export default function ConfiguracionPage() {
         }}
         onSyncAllFromTib={handleSyncAllFromTib}
         onOpenAddClientModal={() => {
+          if (isCreatingClient) return;
           resetAddClientModalState();
           setIsAddClientOpen(true);
         }}
@@ -717,11 +905,20 @@ export default function ConfiguracionPage() {
         onSaveNightlyDigestSchedule={handleSaveNightlyDigestSchedule}
         onRequestDeactivateClient={(c) => setClientToDeactivate(c)}
         onAssignTibClientToPortal={handleAssignTibClientToPortal}
+        creationJob={creationJob}
+        highlightedClientId={highlightedClientId}
+        isCreatingClient={isCreatingClient}
+        isResendingCreatedEmail={isResendingCreatedEmail}
+        onDismissCreationJob={() => setCreationJob(null)}
+        onRetryCreationJob={handleRetryCreationJob}
+        onEditCreationJobInModal={handleEditCreationJobInModal}
+        onResendCreatedClientEmail={handleResendCreatedClientEmail}
       />
 
       <AdminClientModals
         isAddClientOpen={isAddClientOpen}
         onCloseAddClientModal={handleCloseAddClientModal}
+        existingClientEmails={existingClientEmails}
         newClientNombre={newClientNombre}
         setNewClientNombre={setNewClientNombre}
         newClientEmail={newClientEmail}
@@ -741,11 +938,9 @@ export default function ConfiguracionPage() {
         nightlyDigestHora={nightlyDigestHora}
         nightlyDigestMinuto={nightlyDigestMinuto}
         isCreatingClient={isCreatingClient}
-        createClientSuccess={createClientSuccess}
         createClientError={createClientError}
         onClearCreateFeedback={() => {
           setCreateClientError(null);
-          setCreateClientSuccess(null);
         }}
         handleCreateClientSubmit={handleCreateClientSubmit}
         isTibDropdownOpen={isTibDropdownOpen}
