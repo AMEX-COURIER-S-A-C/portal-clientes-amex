@@ -405,6 +405,12 @@ export function applyExistingPortalPreservation(
   if (!entry.record.ubicacion_almacen && existing.ubicacion_almacen) {
     entry.record.ubicacion_almacen = existing.ubicacion_almacen;
   }
+  if (existing.estado_amex) {
+    entry.record.estado_amex = existing.estado_amex;
+  }
+  if (existing.erp_paquete_id !== undefined && existing.erp_paquete_id !== null) {
+    entry.record.erp_paquete_id = existing.erp_paquete_id;
+  }
   if (existing.creado_en) {
     entry.record.creado_en = existing.creado_en;
   }
@@ -2304,7 +2310,7 @@ async function runMirrorSyncCycle() {
     nightlyTrigger.shouldRun ||
     cycleCounter % FULL_SWEEP_EVERY_N_CYCLES === 0;
   const cycleStart = Date.now();
-  const timeStr = new Date().toLocaleTimeString('es-PE', { hour12: false });
+  const timeStr = new Date().toLocaleTimeString('es-PE', { hour12: false, timeZone: 'America/Lima' });
   console.log(`\n======================================================`);
   console.log(
     `[TIB-MIRROR 🔄 ${timeStr}] Ciclo #${cycleCounter}: Sincronización ${
@@ -2657,14 +2663,25 @@ async function runMirrorSyncCycle() {
     }
 
     // 4. Detección Inteligente de Cambios (Delta) y Transiciones de Estado:
-    // Solo escribimos en la base de datos lo que es nuevo o lo que cambió de estado
+    // Solo escribimos en la base de datos lo que es nuevo o lo que cambió de estado.
+    // La caché en memoria, correos en tiempo real y cola nocturna solo se confirman
+    // cuando el upsert del lote correspondiente tiene éxito en Supabase.
     const recordsToUpsert = [];
-    const clientCandidatesToNotify = [];
-    const nightlyQueueRowsToInsert = [];
+    const wrNeedsUpsert = new Set();
+    const pendingCacheByWr = new Map();
+    const pendingRealtimeByWr = new Map();
+    const pendingNightlyByWr = new Map();
+
+    const addPendingRealtime = (canonicalWr, item) => {
+      const list = pendingRealtimeByWr.get(canonicalWr) || [];
+      list.push(item);
+      pendingRealtimeByWr.set(canonicalWr, list);
+    };
 
     const collectNightlyRowsForEntry = (entry) => {
       const targetStatus = entry.statusTib;
       if (targetStatus !== 'ENVIADO' && targetStatus !== 'ENTREGADO') return;
+      const wrKey = entry.record.numero_recibo_bodega;
       const emailsToCheck =
         entry.matchedEmails && entry.matchedEmails.size > 0
           ? Array.from(entry.matchedEmails)
@@ -2680,9 +2697,10 @@ async function runMirrorSyncCycle() {
             : prefs?.entregado === true;
         if (!wants) continue;
 
-        nightlyQueueRowsToInsert.push({
+        const list = pendingNightlyByWr.get(wrKey) || [];
+        list.push({
           usuario_email: email,
-          numero_recibo_bodega: entry.record.numero_recibo_bodega,
+          numero_recibo_bodega: wrKey,
           estado_objetivo: targetStatus,
           nombre_consignatario: entry.record.nombre_consignatario || null,
           tracking: entry.record.tracking || null,
@@ -2690,6 +2708,7 @@ async function runMirrorSyncCycle() {
           tipo_empaque: entry.record.tipo_empaque || null,
           estado_cola: 'PENDIENTE',
         });
+        pendingNightlyByWr.set(wrKey, list);
       }
     };
 
@@ -2700,7 +2719,7 @@ async function runMirrorSyncCycle() {
       const currentFingerprint = buildRecordFingerprint(entry.record, entry.rawItem?.fecModify);
 
       if (!cachedStatus) {
-        daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
+        pendingCacheByWr.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
 
         const existingDb = existingDbByWr.get(canonicalWr);
         const matchesExistingDb = doesRecordMatchExistingDb(existingDb, entry.record);
@@ -2708,6 +2727,7 @@ async function runMirrorSyncCycle() {
         if (!matchesExistingDb) {
           // WR nuevo o diferente respecto a Supabase
           recordsToUpsert.push(entry.record);
+          wrNeedsUpsert.add(canonicalWr);
         }
 
         if (!isInitialRun && !existingDb) {
@@ -2721,7 +2741,7 @@ async function runMirrorSyncCycle() {
               const email = String(rawEmail || '').trim().toLowerCase();
               const prefs = clientNotifPrefsMap.get(email);
               if (email && !SUPERADMIN_EMAILS.has(email) && prefs?.recibido !== false) {
-                clientCandidatesToNotify.push({
+                addPendingRealtime(canonicalWr, {
                   type: 'RECIBIDO',
                   email,
                   entry,
@@ -2738,8 +2758,9 @@ async function runMirrorSyncCycle() {
         const matchesExistingDb = doesRecordMatchExistingDb(existingDbByWr.get(canonicalWr), entry.record);
         if (!matchesExistingDb) {
           recordsToUpsert.push(entry.record);
+          wrNeedsUpsert.add(canonicalWr);
         }
-        daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
+        pendingCacheByWr.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
 
         // Encolar transiciones futuras a ENVIADO y ENTREGADO para el resumen nocturno separado por estado
         if (!isInitialRun && (entry.statusTib === 'ENVIADO' || entry.statusTib === 'ENTREGADO')) {
@@ -2751,40 +2772,91 @@ async function runMirrorSyncCycle() {
         if (!matchesExistingDb) {
           console.log(`[TIB-MIRROR ✏️] Edición detectada en TIB para ${canonicalWr}: "${entry.record.nombre_consignatario}" (${entry.statusTib})`);
           recordsToUpsert.push(entry.record);
+          wrNeedsUpsert.add(canonicalWr);
         }
-        daemonWrStatusCache.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
+        pendingCacheByWr.set(canonicalWr, { statusTib: entry.statusTib, fingerprint: currentFingerprint });
       }
     }
 
-    console.log(`[TIB-MIRROR] Total en memoria: ${daemonWrStatusCache.size} WRs.`);
+    // Confirmar de inmediato en caché los WRs que ya coincidían con Supabase y no requieren upsert
+    const confirmedWrs = new Set();
+    for (const [canonicalWr, cacheEntry] of pendingCacheByWr.entries()) {
+      if (!wrNeedsUpsert.has(canonicalWr)) {
+        daemonWrStatusCache.set(canonicalWr, cacheEntry);
+        confirmedWrs.add(canonicalWr);
+      }
+    }
+
+    console.log(`[TIB-MIRROR] Total en memoria (confirmados + pendientes): ${daemonWrStatusCache.size + wrNeedsUpsert.size} WRs.`);
     console.log(`[TIB-MIRROR] Deltas a escribir en base de datos: ${recordsToUpsert.length} paquetes.`);
 
-    // 5. Inserción / Actualización por lotes de 500 en Supabase únicamente para deltas
+    // 5. Inserción / Actualización por lotes de 500 en Supabase únicamente para deltas,
+    // preservando estado_amex, ubicacion_almacen y erp_paquete_id de registros existentes.
     let upsertedCount = 0;
+    let upsertErrorCount = 0;
+    const confirmedUpsertRecords = [];
     if (recordsToUpsert.length > 0) {
       const CHUNK_SIZE = 500;
       for (let i = 0; i < recordsToUpsert.length; i += CHUNK_SIZE) {
         const chunk = recordsToUpsert.slice(i, i + CHUNK_SIZE);
+        const chunkWrs = chunk.map((rec) => rec.numero_recibo_bodega).filter(Boolean);
+
+        // Fail-closed: leer campos locales ERP existentes antes de ejecutar upsert
+        const { data: localErpRows, error: localErpErr } = await sb
+          .from('paquetes_portal')
+          .select('numero_recibo_bodega, estado_amex, ubicacion_almacen, erp_paquete_id')
+          .in('numero_recibo_bodega', chunkWrs);
+
+        if (localErpErr) {
+          upsertErrorCount++;
+          console.error(`[TIB-MIRROR ❌] Error leyendo campos ERP previos en lote ${i}:`, localErpErr.message);
+          continue;
+        }
+
+        const localErpByWr = new Map();
+        for (const row of localErpRows || []) {
+          localErpByWr.set(row.numero_recibo_bodega, row);
+        }
+
+        const safeChunk = chunk.map((rec) => {
+          const prev = localErpByWr.get(rec.numero_recibo_bodega);
+          if (!prev) return rec;
+          return {
+            ...rec,
+            estado_amex: prev.estado_amex || rec.estado_amex,
+            ubicacion_almacen: prev.ubicacion_almacen ?? rec.ubicacion_almacen,
+            erp_paquete_id: prev.erp_paquete_id ?? rec.erp_paquete_id,
+          };
+        });
+
         const { error: upsertErr } = await sb
           .from('paquetes_portal')
-          .upsert(chunk, { onConflict: 'numero_recibo_bodega' });
+          .upsert(safeChunk, { onConflict: 'numero_recibo_bodega' });
 
         if (upsertErr) {
+          upsertErrorCount++;
           console.error(`[TIB-MIRROR ❌] Error en lote ${i}:`, upsertErr.message);
         } else {
-          upsertedCount += chunk.length;
-          for (const rec of chunk) {
-            if (rec?.numero_recibo_bodega) {
-              existingDbCacheByWr.set(rec.numero_recibo_bodega, rec);
+          upsertedCount += safeChunk.length;
+          for (const rec of safeChunk) {
+            const wrKey = rec?.numero_recibo_bodega;
+            if (wrKey) {
+              existingDbCacheByWr.set(wrKey, rec);
+              confirmedWrs.add(wrKey);
+              confirmedUpsertRecords.push(rec);
+              const cacheEntry = pendingCacheByWr.get(wrKey);
+              if (cacheEntry) {
+                daemonWrStatusCache.set(wrKey, cacheEntry);
+              }
             }
           }
         }
       }
 
       // 5.B. Actualización Automática en Tiempo Real del Catálogo de Consignatarios (amex_portal_clientes)
-      if (!isInitialRun || recordsToUpsert.length <= 2000) {
+      if (confirmedUpsertRecords.length > 0 && (!isInitialRun || confirmedUpsertRecords.length <= 2000)) {
         const affectedConsignees = new Set(
-          recordsToUpsert
+          confirmedUpsertRecords
             .map((r) => cleanExactString(r.nombre_consignatario))
             .filter(Boolean)
         );
@@ -2800,6 +2872,23 @@ async function runMirrorSyncCycle() {
           console.log(`[TIB-MIRROR 📊] Catálogo amex_portal_clientes recalculado exactamente para ${affectedConsignees.size} consignatario(s).`);
         }
       }
+    }
+
+    // Construir listas finales de notificaciones exclusivamente con WRs confirmados en Supabase
+    const clientCandidatesToNotify = [];
+    for (const [wrKey, items] of pendingRealtimeByWr.entries()) {
+      if (confirmedWrs.has(wrKey)) {
+        clientCandidatesToNotify.push(...items);
+      }
+    }
+    const nightlyQueueRowsToInsert = [];
+    for (const [wrKey, rows] of pendingNightlyByWr.entries()) {
+      if (confirmedWrs.has(wrKey)) {
+        nightlyQueueRowsToInsert.push(...rows);
+      }
+    }
+    if (upsertErrorCount > 0) {
+      console.warn(`[TIB-MIRROR ⚠️] ${upsertErrorCount} lote(s) fallaron; sus WRs no fueron cacheados ni notificados y se reintentarán en el próximo ciclo.`);
     }
 
     // 5.C. Preservación histórica: en modo Dual y TIB v2 se desactiva siempre el borrado automático.
@@ -2900,7 +2989,11 @@ async function runMirrorSyncCycle() {
       }
     }
 
-    isInitialRun = false;
+    if (upsertErrorCount === 0) {
+      isInitialRun = false;
+    } else {
+      console.warn(`[TIB-MIRROR ⚠️] Se mantiene isInitialRun=${isInitialRun} hasta completar un ciclo sin errores de upsert.`);
+    }
     const elapsed = ((Date.now() - cycleStart) / 1000).toFixed(1);
     console.log(`[TIB-MIRROR ✅] Ciclo completado en ${elapsed}s.`);
     console.log(`  - Paquetes actualizados en Supabase: ${upsertedCount}`);
@@ -2946,11 +3039,17 @@ if (isMainModule()) {
   console.log(`======================================================`);
 
   let nextCycleTimerId = null;
+  let activeCyclePromise = null;
   let shuttingDown = false;
 
   async function runScheduledCycleLoop() {
     if (shuttingDown) return;
-    await runMirrorSyncCycle();
+    activeCyclePromise = runMirrorSyncCycle();
+    try {
+      await activeCyclePromise;
+    } finally {
+      activeCyclePromise = null;
+    }
     if (shuttingDown) return;
     const nextDelayMs = getAdaptiveMirrorIntervalMs();
     nextCycleTimerId = setTimeout(runScheduledCycleLoop, nextDelayMs);
@@ -2959,14 +3058,19 @@ if (isMainModule()) {
   // Primer ciclo inmediato + programación adaptativa día/noche
   void runScheduledCycleLoop();
 
-  // Captura de señales para apagado limpio
-  function handleShutdown(signal) {
-    console.log(`\n[TIB-MIRROR] Recibida señal ${signal}. Deteniendo demonio limpiamente...`);
+  // Captura de señales para apagado limpio (espera el ciclo activo antes de salir)
+  async function handleShutdown(signal) {
+    if (shuttingDown) return;
     shuttingDown = true;
+    console.log(`\n[TIB-MIRROR] Recibida señal ${signal}. Deteniendo demonio limpiamente...`);
     if (nextCycleTimerId) clearTimeout(nextCycleTimerId);
+    if (activeCyclePromise) {
+      console.log('[TIB-MIRROR] Esperando que finalice el ciclo en curso...');
+      await activeCyclePromise.catch(() => {});
+    }
     process.exit(0);
   }
 
-  process.on('SIGINT', () => handleShutdown('SIGINT'));
-  process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+  process.on('SIGINT', () => { void handleShutdown('SIGINT'); });
+  process.on('SIGTERM', () => { void handleShutdown('SIGTERM'); });
 }
