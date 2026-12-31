@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   applyClientScopeFilter,
   buildExactPostgresPattern,
@@ -12,6 +15,7 @@ import {
   matchesGroupKeyword,
   normalizeCatalogPackageEntries,
   normalizeMatchingRules,
+  validateExactConsigneesAgainstCatalog,
 } from '../lib/portal/matching.ts';
 import {
   nextPackagesSortOrder,
@@ -285,4 +289,63 @@ test('Demonio VPS re-valida reglas en vivo y bloquea correos obsoletos tras quit
   assert.equal(clientMatchesConsigneeLive(liveMap, 'inactivo@test.com', 'AMEX JANIRA AMEX'), false);
   assert.equal(clientMatchesConsigneeLive(liveMap, 'agencia@test.com', 'AMEX RUTA ERIKA'), true);
   assert.equal(clientMatchesConsigneeLive(liveMap, 'agencia@test.com', 'AMEX FRUTA FRESCA'), false);
+});
+
+test('validateExactConsigneesAgainstCatalog valida contra Catálogo Oficial TIB y respeta alias históricos al editar', () => {
+  const catalog = ['AMEX JANIRA AMEX', '  amex  anthony   molina '];
+
+  const okRes = validateExactConsigneesAgainstCatalog({
+    exactConsignees: ['amex janira amex', 'AMEX ANTHONY MOLINA'],
+    catalogNames: catalog,
+  });
+  assert.equal(okRes.valid, true);
+  assert.deepEqual(okRes.invalidConsignees, []);
+  assert.deepEqual(okRes.canonicalConsignees, ['AMEX JANIRA AMEX', 'AMEX ANTHONY MOLINA']);
+
+  const rejectedRes = validateExactConsigneesAgainstCatalog({
+    exactConsignees: ['AMEX JANIRA AMEX', 'VARIACION MANUAL INVENTADA'],
+    catalogNames: catalog,
+  });
+  assert.equal(rejectedRes.valid, false);
+  assert.deepEqual(rejectedRes.invalidConsignees, ['VARIACION MANUAL INVENTADA']);
+
+  // En edición: preserva un alias heredado ya guardado, pero bloquea uno nuevo inexistente
+  const editRes = validateExactConsigneesAgainstCatalog({
+    exactConsignees: ['ALIAS HISTORICO ANTIGUO', 'AMEX JANIRA AMEX'],
+    catalogNames: catalog,
+    existingAllowed: ['ALIAS HISTORICO ANTIGUO'],
+  });
+  assert.equal(editRes.valid, true);
+  assert.deepEqual(editRes.canonicalConsignees, ['ALIAS HISTORICO ANTIGUO', 'AMEX JANIRA AMEX']);
+
+  const editRejectNew = validateExactConsigneesAgainstCatalog({
+    exactConsignees: ['ALIAS HISTORICO ANTIGUO', 'NUEVO MANUAL NO EN TIB'],
+    catalogNames: catalog,
+    existingAllowed: ['ALIAS HISTORICO ANTIGUO'],
+  });
+  assert.equal(editRejectNew.valid, false);
+  assert.deepEqual(editRejectNew.invalidConsignees, ['NUEVO MANUAL NO EN TIB']);
+});
+
+test('Regresión UI/API: solo existen 2 opciones (Catálogo TIB y Siglas de Agencia), sin variación manual ni fallback oculto', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+  const modalSrc = fs.readFileSync(path.join(repoRoot, 'components/admin/AdminClientModals.tsx'), 'utf8');
+  const editorSrc = fs.readFileSync(path.join(repoRoot, 'components/admin/MatchingRulesEditor.tsx'), 'utf8');
+  const configPageSrc = fs.readFileSync(path.join(repoRoot, 'app/configurar/[id]/page.tsx'), 'utf8');
+  const searchSrc = fs.readFileSync(path.join(repoRoot, 'components/admin/TibConsigneeSearchInput.tsx'), 'utf8');
+  const createApiSrc = fs.readFileSync(path.join(repoRoot, 'app/api/crear-usuario/route.ts'), 'utf8');
+  const updateApiSrc = fs.readFileSync(path.join(repoRoot, 'app/api/actualizar-usuario/route.ts'), 'utf8');
+
+  for (const src of [modalSrc, editorSrc, configPageSrc, searchSrc]) {
+    assert.doesNotMatch(src, /variaci[oó]n manual/i);
+    assert.doesNotMatch(src, /texto manual/i);
+  }
+
+  assert.match(modalSrc, /MatchingRulesEditor/);
+  assert.match(configPageSrc, /MatchingRulesEditor/);
+  assert.match(createApiSrc, /verifyExactConsigneesInTibCatalog/);
+  assert.match(createApiSrc, /applyFallbackWhenEmpty:\s*false/);
+  assert.match(updateApiSrc, /verifyExactConsigneesInTibCatalog/);
+  assert.match(updateApiSrc, /applyFallbackWhenEmpty:\s*false/);
 });

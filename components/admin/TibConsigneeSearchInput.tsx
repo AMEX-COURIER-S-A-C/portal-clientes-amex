@@ -378,10 +378,10 @@ export default function TibConsigneeSearchInput({
                 </div>
               ) : results.length === 0 ? (
                 <div style={{ padding: '16px 12px', textAlign: 'center', fontSize: '12px', color: '#6b7280' }}>
-                  No se encontraron consignatarios TIB para <strong>&ldquo;{query.trim()}&rdquo;</strong>.
+                  No se encontraron consignatarios en el Catálogo Oficial TIB para <strong>&ldquo;{query.trim()}&rdquo;</strong>.
                   <br />
                   <span style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    Puedes ingresar una variación manual en el campo de abajo.
+                    Si es una agencia o courier, usa la pestaña Siglas de Agencia.
                   </span>
                 </div>
               ) : (

@@ -277,6 +277,58 @@ export function applyClientScopeFilter(query: any, info: ClientScopeFilterInput)
   return query.eq('id', EMPTY_SCOPE_SENTINEL_UUID);
 }
 
+export interface CatalogValidationResult {
+  valid: boolean;
+  invalidConsignees: string[];
+  canonicalConsignees: string[];
+}
+
+/**
+ * Valida que todos los consignatarios exactos pertenezcan al Catálogo Oficial TIB
+ * (`amex_portal_clientes`), permitiendo preservar alias históricos ya guardados
+ * en un cliente existente (`existingAllowed`) al editar otros campos.
+ */
+export function validateExactConsigneesAgainstCatalog(options: {
+  exactConsignees: string[];
+  catalogNames: Iterable<unknown>;
+  existingAllowed?: Iterable<unknown>;
+}): CatalogValidationResult {
+  const catalogSet = new Set<string>();
+  for (const name of options.catalogNames) {
+    const clean = cleanExactString(name);
+    if (clean) catalogSet.add(clean);
+  }
+
+  const legacySet = new Set<string>();
+  if (options.existingAllowed) {
+    for (const name of options.existingAllowed) {
+      const clean = cleanExactString(name);
+      if (clean) legacySet.add(clean);
+    }
+  }
+
+  const invalidConsignees: string[] = [];
+  const canonicalConsignees: string[] = [];
+
+  for (const raw of options.exactConsignees) {
+    const clean = cleanExactString(raw);
+    if (!clean) continue;
+    if (catalogSet.has(clean) || legacySet.has(clean)) {
+      if (!canonicalConsignees.includes(clean)) {
+        canonicalConsignees.push(clean);
+      }
+    } else if (!invalidConsignees.includes(clean)) {
+      invalidConsignees.push(clean);
+    }
+  }
+
+  return {
+    valid: invalidConsignees.length === 0,
+    invalidConsignees,
+    canonicalConsignees,
+  };
+}
+
 /**
  * Estima el total de paquetes de un cliente cruzando sus reglas exactas y siglas de agencia
  * contra el catálogo TIB normalizado (`amex_portal_clientes`).

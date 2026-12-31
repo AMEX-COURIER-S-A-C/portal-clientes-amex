@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSuperadminSession } from '@/lib/supabase/auth-guard';
 import { syncTibPackagesToPortal } from '@/lib/portal/syncTibToPortal';
 import { normalizeMatchingRules } from '@/lib/portal/matching';
+import { verifyExactConsigneesInTibCatalog } from '@/lib/portal/validateTibCatalogRules';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
 import { getClientKeywords, applyClientScopeFilter } from '@/lib/portal/clientFilter';
 import { cleanExactString } from '@/lib/portal/keywords';
@@ -120,7 +121,7 @@ export async function PUT(req: Request) {
 
     const isSuperadminTarget = isSuperadminEmail(existingClient.email);
     const cleanNombre = nombre_completo ? String(nombre_completo).trim().toUpperCase() : existingClient.nombre_completo;
-    const { exactConsignees, groupKeywords } = normalizeMatchingRules({
+    const { exactConsignees: rawExactConsignees, groupKeywords } = normalizeMatchingRules({
       exactConsignees:
         alias_palabras_clave !== undefined ? alias_palabras_clave : existingClient.alias_palabras_clave,
       groupKeywords:
@@ -128,6 +129,29 @@ export async function PUT(req: Request) {
       isSuperadmin: isSuperadminTarget,
       applyFallbackWhenEmpty: false,
     });
+
+    let exactConsignees = rawExactConsignees;
+    if (!isSuperadminTarget && alias_palabras_clave !== undefined && rawExactConsignees.length > 0) {
+      const existingAllowed = Array.isArray(existingClient.alias_palabras_clave)
+        ? existingClient.alias_palabras_clave.map(String)
+        : [];
+      const catalogValidation = await verifyExactConsigneesInTibCatalog(
+        portalAdmin,
+        rawExactConsignees,
+        existingAllowed
+      );
+      if (!catalogValidation.valid) {
+        return NextResponse.json(
+          {
+            error:
+              catalogValidation.errorMessage ||
+              'Los consignatarios exactos nuevos deben seleccionarse del Catálogo Oficial TIB.',
+          },
+          { status: 400 }
+        );
+      }
+      exactConsignees = catalogValidation.canonicalConsignees;
+    }
 
     // 2. Actualizar registro en public.clientes_portal (protegiendo estado activo de Superadmin)
     const updatePayload: Record<string, any> = {

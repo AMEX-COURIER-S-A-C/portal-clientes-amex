@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSuperadminSession } from '@/lib/supabase/auth-guard';
 import { syncTibPackagesToPortal } from '@/lib/portal/syncTibToPortal';
 import { normalizeMatchingRules } from '@/lib/portal/matching';
+import { verifyExactConsigneesInTibCatalog } from '@/lib/portal/validateTibCatalogRules';
 import { sendWelcomeClientEmail } from '@/lib/email/welcomeClient';
 import { generateClientAuthLink, getPortalBaseUrl, toBrandedAuthLink } from '@/lib/portal/portal-urls';
 import { isSuperadminEmail } from '@/lib/portal/superadmin';
@@ -42,13 +43,31 @@ export async function POST(req: Request) {
     const cleanEmail = email.trim().toLowerCase();
     const cleanNombre = nombre_completo.trim().toUpperCase();
     const isSuperadmin = isSuperadminEmail(cleanEmail);
-    const { exactConsignees, groupKeywords } = normalizeMatchingRules({
+    const { exactConsignees: rawExactConsignees, groupKeywords } = normalizeMatchingRules({
       exactConsignees: alias_palabras_clave,
       groupKeywords: palabras_clave_grupo,
-      fallbackNombre: cleanNombre,
       isSuperadmin,
-      applyFallbackWhenEmpty: true,
+      applyFallbackWhenEmpty: false,
     });
+
+    let exactConsignees = rawExactConsignees;
+    if (!isSuperadmin && rawExactConsignees.length > 0) {
+      const catalogValidation = await verifyExactConsigneesInTibCatalog(
+        portalAdmin,
+        rawExactConsignees
+      );
+      if (!catalogValidation.valid) {
+        return NextResponse.json(
+          {
+            error:
+              catalogValidation.errorMessage ||
+              'Todos los consignatarios exactos deben seleccionarse del Catálogo Oficial TIB.',
+          },
+          { status: 400 }
+        );
+      }
+      exactConsignees = catalogValidation.canonicalConsignees;
+    }
 
     // 1. Verificar si ya existe en clientes_portal (validación rápida previa al stream)
     const { data: existingClient } = await portalAdmin

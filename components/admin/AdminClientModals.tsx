@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Search,
   X,
   ShieldCheck,
   UserPlus,
@@ -11,22 +10,18 @@ import {
   CheckCircle2,
   AlertCircle,
   Ban,
-  Plus,
   Mail,
   ArrowRight,
   Tags,
   Sparkles,
-  ChevronDown,
 } from 'lucide-react';
 import { cleanExactString } from '@/lib/portal/keywords';
-import { isImeComposingEvent } from '@/lib/portal/keyboard';
 import { BLOCKED_GROUP_KEYWORDS } from '@/lib/portal/matching';
 import { formatPeruTimeLabel } from '@/lib/portal/emailNotifications';
 import { validateClientCreationDraft } from '@/lib/portal/clientCreation';
 import { ClientePortalItem, KeywordsPopoverStyle, TibCatalogClient } from '@/lib/portal/types';
 import NativeModalDialog from '@/components/ui/NativeModalDialog';
-import TibConsigneeSearchInput from './TibConsigneeSearchInput';
-import MatchingPreviewBox from './MatchingPreviewBox';
+import MatchingRulesEditor from './MatchingRulesEditor';
 
 export interface AdminClientModalsProps {
   isAddClientOpen: boolean;
@@ -150,10 +145,7 @@ export default function AdminClientModals({
   resendingEmail,
   handleResetPassword,
 }: AdminClientModalsProps) {
-  const [manualKeywordInput, setManualKeywordInput] = useState('');
   const [groupKeywordInput, setGroupKeywordInput] = useState('');
-  const [groupInputHint, setGroupInputHint] = useState<string | null>(null);
-  const [showAgencySection, setShowAgencySection] = useState(false);
   const [searchResetSignal, setSearchResetSignal] = useState(0);
   const [touchedNombre, setTouchedNombre] = useState(false);
   const [touchedEmail, setTouchedEmail] = useState(false);
@@ -175,18 +167,12 @@ export default function AdminClientModals({
   // Enfocar automáticamente el campo pertinente al abrir el modal sin desplegar el buscador TIB
   useEffect(() => {
     if (!isAddClientOpen) {
-      setManualKeywordInput('');
       setGroupKeywordInput('');
-      setGroupInputHint(null);
-      setShowAgencySection(false);
       setTouchedNombre(false);
       setTouchedEmail(false);
       setSubmitAttempted(false);
       setSearchResetSignal((prev) => prev + 1);
       return;
-    }
-    if (newClientGroupKeywordsList.length > 0) {
-      setShowAgencySection(true);
     }
     const timer = setTimeout(() => {
       if (newClientNombre.trim() && !newClientEmail.trim()) {
@@ -206,64 +192,6 @@ export default function AdminClientModals({
     }
   }, [createClientError]);
 
-  const handleAddManualKeywords = (rawText = manualKeywordInput) => {
-    const parsed = parseKeywordsBatch(rawText);
-    if (parsed.length === 0) return;
-
-    setNewClientKeywordsList((prev) => {
-      const next = [...prev];
-      for (const kw of parsed) {
-        if (kw.length >= 2 && kw !== 'AMEX' && !next.includes(kw)) {
-          next.push(kw);
-        }
-      }
-      return next;
-    });
-    setManualKeywordInput('');
-  };
-
-  const handleAddGroupKeywords = (rawText = groupKeywordInput) => {
-    const parsed = parseKeywordsBatch(rawText);
-    if (parsed.length === 0) return;
-
-    const valid: string[] = [];
-    const rejected: string[] = [];
-    for (const kw of parsed) {
-      if (kw.length < 3 || BLOCKED_GROUP_KEYWORDS.has(kw)) {
-        rejected.push(kw);
-      } else {
-        valid.push(kw);
-      }
-    }
-
-    if (rejected.length > 0) {
-      setGroupInputHint(
-        `Ignorado (${rejected.join(', ')}): las siglas de agencia requieren mínimo 3 letras y no pueden ser genéricas como AMEX.`
-      );
-    } else {
-      setGroupInputHint(null);
-    }
-
-    if (valid.length > 0) {
-      setNewClientGroupKeywordsList((prev) => {
-        const next = [...prev];
-        for (const kw of valid) {
-          if (!next.includes(kw)) next.push(kw);
-        }
-        return next;
-      });
-    }
-    setGroupKeywordInput('');
-  };
-
-  const handleRemoveKeywordChip = (idxToRemove: number) => {
-    setNewClientKeywordsList((prev) => prev.filter((_, idx) => idx !== idxToRemove));
-  };
-
-  const handleRemoveGroupKeywordChip = (idxToRemove: number) => {
-    setNewClientGroupKeywordsList((prev) => prev.filter((_, idx) => idx !== idxToRemove));
-  };
-
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isCreatingClient) return;
@@ -282,16 +210,6 @@ export default function AdminClientModals({
       return;
     }
 
-    const pendingExact = parseKeywordsBatch(manualKeywordInput).filter((k) => k.length >= 2 && k !== 'AMEX');
-    const mergedExact = [...newClientKeywordsList];
-    for (const kw of pendingExact) {
-      if (!mergedExact.includes(kw)) mergedExact.push(kw);
-    }
-    if (pendingExact.length > 0) {
-      setNewClientKeywordsList(mergedExact);
-      setManualKeywordInput('');
-    }
-
     const pendingGroup = parseKeywordsBatch(groupKeywordInput).filter(
       (k) => k.length >= 3 && !BLOCKED_GROUP_KEYWORDS.has(k)
     );
@@ -305,7 +223,7 @@ export default function AdminClientModals({
     }
 
     setIsTibDropdownOpen(false);
-    await handleCreateClientSubmit(mergedExact, mergedGroup);
+    await handleCreateClientSubmit(newClientKeywordsList, mergedGroup);
   };
 
   const hasUnsavedDraft = Boolean(
@@ -313,13 +231,15 @@ export default function AdminClientModals({
       newClientEmail.trim() ||
       newClientKeywordsList.length > 0 ||
       newClientGroupKeywordsList.length > 0 ||
-      manualKeywordInput.trim() ||
       groupKeywordInput.trim()
   );
 
-  const showNombreError = Boolean((touchedNombre || submitAttempted) && validation.nombreError);
+  const showNombreError = Boolean(
+    (submitAttempted || (touchedNombre && Boolean(newClientNombre.trim()))) && validation.nombreError
+  );
   const showEmailError = Boolean(
-    validation.isDuplicateEmail || ((touchedEmail || submitAttempted) && validation.emailError)
+    validation.isDuplicateEmail ||
+      ((submitAttempted || (touchedEmail && Boolean(newClientEmail.trim()))) && validation.emailError)
   );
   const showEmailValid = Boolean(newClientEmail.trim() && !validation.emailError);
 
@@ -330,7 +250,19 @@ export default function AdminClientModals({
   ].filter(Boolean) as string[];
 
   const totalRulesCount = newClientKeywordsList.length + newClientGroupKeywordsList.length;
-  const fallbackPreviewName = cleanExactString(newClientNombre);
+  const rulesSummaryText =
+    totalRulesCount === 0
+      ? 'Sin reglas (0 paquetes)'
+      : [
+          newClientKeywordsList.length > 0
+            ? `${newClientKeywordsList.length} Catálogo TIB`
+            : null,
+          newClientGroupKeywordsList.length > 0
+            ? `${newClientGroupKeywordsList.length} ${newClientGroupKeywordsList.length === 1 ? 'sigla' : 'siglas'}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
 
   const isDeactivatingClient = Boolean(clientToDeactivate && isTogglingActiveId === clientToDeactivate.id);
   const isSendingReset = Boolean(clientToReset && resendingEmail === clientToReset.email);
@@ -850,398 +782,25 @@ export default function AdminClientModals({
                 </div>
               </div>
 
-              {/* COLUMNA DERECHA: Matching de Paquetes TIB + Simulador en Vivo */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div
-                  style={{
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '12px',
-                    padding: '15px 16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '11px',
-                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <SectionBadge num="3" />
-                      <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                        Matching de Paquetes TIB
-                      </span>
-                    </div>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        color: '#c2410c',
-                        backgroundColor: '#fff7ed',
-                        border: '1px solid #fed7aa',
-                        borderRadius: '999px',
-                        padding: '2px 9px',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <Search style={{ width: '11px', height: '11px' }} aria-hidden="true" />
-                      {tibCatalogTotal > 0
-                        ? `${tibCatalogTotal.toLocaleString()} en catálogo TIB`
-                        : 'Catálogo TIB en vivo'}
-                    </span>
-                  </div>
-
-                  {/* Buscador dedicado */}
-                  <TibConsigneeSearchInput
-                    selectedKeywords={newClientKeywordsList}
-                    assignedConsigneeMap={assignedConsigneeMap}
-                    tibTotalCount={tibCatalogTotal}
-                    isOpen={isTibDropdownOpen}
-                    setIsOpen={setIsTibDropdownOpen}
-                    onToggleConsignee={handleToggleTibKeyword}
-                    onTotalCountUpdate={onTibCatalogTotalUpdate}
-                    disabled={isCreatingClient}
-                    resetSignal={searchResetSignal}
-                  />
-
-                  {/* Chips seleccionados */}
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: '#475569' }}>
-                        <Tag style={{ width: '12px', height: '12px', color: '#ff5722' }} aria-hidden="true" />
-                        <span>Consignatarios exactos ({newClientKeywordsList.length})</span>
-                      </span>
-                      {newClientKeywordsList.length > 0 && (
-                        <button
-                          type="button"
-                          disabled={isCreatingClient}
-                          onClick={() => setNewClientKeywordsList([])}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#64748b',
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            padding: 0,
-                          }}
-                        >
-                          Limpiar
-                        </button>
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '6px',
-                        minHeight: '42px',
-                        padding: '8px 10px',
-                        backgroundColor: '#f8fafc',
-                        borderRadius: '9px',
-                        border: '1px solid #e2e8f0',
-                        alignItems: 'center',
-                      }}
-                    >
-                      {newClientKeywordsList.length === 0 ? (
-                        fallbackPreviewName ? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '3px 9px',
-                              borderRadius: '6px',
-                              border: '1px dashed #cbd5e1',
-                              backgroundColor: '#ffffff',
-                              color: '#475569',
-                              fontSize: '11.5px',
-                              fontWeight: 600,
-                            }}
-                          >
-                            <span style={{ color: '#94a3b8', fontWeight: 700 }}>Automático:</span>
-                            <span>{fallbackPreviewName}</span>
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: '11.5px', color: '#94a3b8', fontStyle: 'italic' }}>
-                            Sin variaciones todavía (si lo dejas vacío se usará el Nombre Completo).
-                          </span>
-                        )
-                      ) : (
-                        newClientKeywordsList.map((kw, idx) => (
-                          <span
-                            key={kw}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              backgroundColor: '#fff7ed',
-                              color: '#c2410c',
-                              border: '1px solid #fed7aa',
-                              borderRadius: '6px',
-                              padding: '3px 8px',
-                              fontSize: '11.5px',
-                              fontWeight: 700,
-                              wordBreak: 'break-word',
-                            }}
-                          >
-                            <span>{kw}</span>
-                            <button
-                              type="button"
-                              disabled={isCreatingClient}
-                              onClick={() => handleRemoveKeywordChip(idx)}
-                              aria-label={`Quitar variación ${kw}`}
-                              className="amex-focus-ring"
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#c2410c',
-                                cursor: 'pointer',
-                                padding: '1px',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                borderRadius: '4px',
-                              }}
-                            >
-                              <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
-                            </button>
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Entrada manual de variaciones adicionales */}
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <input
-                      type="text"
-                      aria-label="Añadir variación manual de consignatario"
-                      autoComplete="off"
-                      spellCheck={false}
-                      autoCorrect="off"
-                      autoCapitalize="none"
-                      disabled={isCreatingClient}
-                      value={manualKeywordInput}
-                      onChange={(e) => setManualKeywordInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (isImeComposingEvent(e)) return;
-                        if (e.key === 'Enter' || e.key === ',') {
-                          e.preventDefault();
-                          handleAddManualKeywords();
-                        }
-                      }}
-                      placeholder="Añadir variación manual (Enter o coma)..."
-                      className="amex-input"
-                      style={{
-                        flex: '1 1 200px',
-                        minWidth: 0,
-                        height: '36px',
-                        padding: '0 10px',
-                        borderRadius: '7px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '12px',
-                        color: '#0f172a',
-                        backgroundColor: '#ffffff',
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={isCreatingClient || !manualKeywordInput.trim()}
-                      onClick={() => handleAddManualKeywords()}
-                      className="amex-focus-ring"
-                      style={{
-                        height: '36px',
-                        padding: '0 12px',
-                        borderRadius: '7px',
-                        border: '1px solid #cbd5e1',
-                        backgroundColor: manualKeywordInput.trim() ? '#0f172a' : '#f1f5f9',
-                        color: manualKeywordInput.trim() ? '#ffffff' : '#94a3b8',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: manualKeywordInput.trim() && !isCreatingClient ? 'pointer' : 'not-allowed',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      <Plus style={{ width: '13px', height: '13px' }} aria-hidden="true" />
-                      <span>Añadir</span>
-                    </button>
-                  </div>
-
-                  <span style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>
-                    Coincidencia <strong>exacta</strong> del nombre del consignatario (evita cruces con homónimos).
-                  </span>
-
-                  {/* Acordeón: Siglas / Prefijos de Agencia */}
-                  <div
-                    style={{
-                      backgroundColor: '#faf5ff',
-                      border: '1px solid #e9d5ff',
-                      borderRadius: '9px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      aria-expanded={showAgencySection || newClientGroupKeywordsList.length > 0}
-                      onClick={() => setShowAgencySection((v) => !v)}
-                      className="amex-focus-ring"
-                      style={{
-                        width: '100%',
-                        background: 'none',
-                        border: 'none',
-                        padding: '9px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '8px',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#6d28d9' }}>
-                        Siglas / Prefijos de Agencia — Couriers (Opcional)
-                        {newClientGroupKeywordsList.length > 0 ? ` (${newClientGroupKeywordsList.length})` : ''}
-                      </span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        style={{
-                          width: '14px',
-                          height: '14px',
-                          color: '#7c3aed',
-                          transform: showAgencySection || newClientGroupKeywordsList.length > 0 ? 'rotate(180deg)' : 'none',
-                          transition: 'transform 0.15s ease',
-                          flexShrink: 0,
-                        }}
-                      />
-                    </button>
-
-                    {(showAgencySection || newClientGroupKeywordsList.length > 0) && (
-                      <div
-                        style={{
-                          borderTop: '1px solid #e9d5ff',
-                          padding: '9px 12px 11px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '8px',
-                        }}
-                      >
-                        <p style={{ margin: 0, fontSize: '11px', color: '#5b21b6', lineHeight: 1.4 }}>
-                          Solo para agencias/couriers (ej. <strong>RUTA</strong>, <strong>AMC</strong>, <strong>MDS</strong>). Busca por <strong>palabra completa</strong>.
-                        </p>
-
-                        {newClientGroupKeywordsList.length > 0 && (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {newClientGroupKeywordsList.map((kw, idx) => (
-                              <span
-                                key={kw}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  backgroundColor: '#f3e8ff',
-                                  color: '#6b21a8',
-                                  border: '1px solid #d8b4fe',
-                                  borderRadius: '6px',
-                                  padding: '3px 8px',
-                                  fontSize: '11.5px',
-                                  fontWeight: 700,
-                                }}
-                              >
-                                <span>Sigla: {kw}</span>
-                                <button
-                                  type="button"
-                                  disabled={isCreatingClient}
-                                  onClick={() => handleRemoveGroupKeywordChip(idx)}
-                                  aria-label={`Quitar sigla ${kw}`}
-                                  className="amex-focus-ring"
-                                  style={{ background: 'none', border: 'none', color: '#6b21a8', cursor: 'pointer', padding: '1px', display: 'inline-flex', borderRadius: '4px' }}
-                                >
-                                  <X style={{ width: '12px', height: '12px' }} aria-hidden="true" />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                          <input
-                            type="text"
-                            aria-label="Añadir sigla o prefijo de agencia"
-                            autoComplete="off"
-                            spellCheck={false}
-                            autoCorrect="off"
-                            autoCapitalize="none"
-                            disabled={isCreatingClient}
-                            value={groupKeywordInput}
-                            onChange={(e) => setGroupKeywordInput(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (isImeComposingEvent(e)) return;
-                              if (e.key === 'Enter' || e.key === ',') {
-                                e.preventDefault();
-                                handleAddGroupKeywords();
-                              }
-                            }}
-                            placeholder="Ej: RUTA, AMC, MDS (mín. 3 letras)..."
-                            className="amex-input"
-                            style={{
-                              flex: '1 1 180px',
-                              minWidth: 0,
-                              height: '34px',
-                              padding: '0 10px',
-                              borderRadius: '6px',
-                              border: '1px solid #d8b4fe',
-                              fontSize: '12px',
-                              backgroundColor: '#ffffff',
-                            }}
-                          />
-                          <button
-                            type="button"
-                            disabled={isCreatingClient || !groupKeywordInput.trim()}
-                            onClick={() => handleAddGroupKeywords()}
-                            className="amex-focus-ring"
-                            style={{
-                              height: '34px',
-                              padding: '0 11px',
-                              borderRadius: '6px',
-                              border: 'none',
-                              backgroundColor: groupKeywordInput.trim() ? '#7c3aed' : '#ede9fe',
-                              color: groupKeywordInput.trim() ? '#ffffff' : '#a78bfa',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: groupKeywordInput.trim() && !isCreatingClient ? 'pointer' : 'not-allowed',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            <Plus style={{ width: '13px', height: '13px' }} aria-hidden="true" />
-                            <span>Añadir sigla</span>
-                          </button>
-                        </div>
-
-                        {groupInputHint && (
-                          <div style={{ fontSize: '11px', color: '#b45309', fontWeight: 600 }}>
-                            {groupInputHint}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Simulador de impacto en vivo */}
-                <MatchingPreviewBox
-                  compact
-                  exactConsignees={newClientKeywordsList}
-                  groupKeywords={newClientGroupKeywordsList}
-                  fallbackNombre={newClientNombre}
-                  applyFallbackWhenEmpty
-                />
-              </div>
+              {/* COLUMNA DERECHA: Matching de Paquetes TIB (2 opciones: Catálogo TIB + Siglas de Agencia) */}
+              <MatchingRulesEditor
+                variant="modal"
+                headerStepNumber="3"
+                exactConsignees={newClientKeywordsList}
+                onChangeExactConsignees={setNewClientKeywordsList}
+                groupKeywords={newClientGroupKeywordsList}
+                onChangeGroupKeywords={setNewClientGroupKeywordsList}
+                groupKeywordInput={groupKeywordInput}
+                onGroupKeywordInputChange={setGroupKeywordInput}
+                onToggleTibClient={handleToggleTibKeyword}
+                assignedConsigneeMap={assignedConsigneeMap}
+                tibCatalogTotal={tibCatalogTotal}
+                onTibCatalogTotalUpdate={onTibCatalogTotalUpdate}
+                isTibDropdownOpen={isTibDropdownOpen}
+                setIsTibDropdownOpen={setIsTibDropdownOpen}
+                disabled={isCreatingClient}
+                resetSignal={searchResetSignal}
+              />
             </div>
           </div>
 
@@ -1268,19 +827,15 @@ export default function AdminClientModals({
                   gap: '5px',
                   padding: '4px 9px',
                   borderRadius: '999px',
-                  backgroundColor: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  color: '#334155',
+                  backgroundColor: totalRulesCount > 0 ? '#fff7ed' : '#fffbeb',
+                  border: `1px solid ${totalRulesCount > 0 ? '#fed7aa' : '#fde68a'}`,
+                  color: totalRulesCount > 0 ? '#c2410c' : '#92400e',
                   fontSize: '11px',
                   fontWeight: 700,
                 }}
               >
-                <Sparkles style={{ width: '11px', height: '11px', color: '#ff5722' }} aria-hidden="true" />
-                <span>
-                  {totalRulesCount > 0
-                    ? `${totalRulesCount} ${totalRulesCount === 1 ? 'regla' : 'reglas'} TIB`
-                    : 'Regla automática por nombre'}
-                </span>
+                <Sparkles style={{ width: '11px', height: '11px', color: totalRulesCount > 0 ? '#ff5722' : '#d97706' }} aria-hidden="true" />
+                <span>{rulesSummaryText}</span>
               </span>
 
               <span
