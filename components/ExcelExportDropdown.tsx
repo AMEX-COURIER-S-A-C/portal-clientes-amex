@@ -170,22 +170,20 @@ export default function ExcelExportDropdown({
         type="button"
         onClick={toggleMenu}
         disabled={isExporting}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        aria-label={isExporting ? exportingLabel || 'Generando Excel...' : 'Exportar Excel'}
+        className="amex-focus-ring px-3 sm:px-4 py-[9px] min-w-[42px] min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2"
         style={{
           backgroundColor: '#10b981',
           color: '#ffffff',
           border: 'none',
           borderRadius: '6px',
-          padding: '9px 16px',
-          minHeight: '42px',
           fontSize: '13px',
           fontWeight: 700,
           letterSpacing: '0.3px',
           cursor: isExporting ? 'wait' : 'pointer',
           boxShadow: '0 2px 4px rgba(16, 185, 129, 0.25)',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
           transition: 'all 0.15s ease',
           opacity: isExporting ? 0.8 : 1,
         }}
@@ -193,14 +191,15 @@ export default function ExcelExportDropdown({
       >
         {isExporting ? (
           <>
-            <Loader2 style={{ width: '15px', height: '15px', animation: 'spin 1s linear infinite' }} />
-            <span>{exportingLabel || 'Generando Excel...'}</span>
+            <Loader2 style={{ width: '15px', height: '15px', animation: 'spin 1s linear infinite' }} aria-hidden="true" />
+            <span className="hidden sm:inline">{exportingLabel || 'Generando Excel...'}</span>
           </>
         ) : (
           <>
-            <FileSpreadsheet style={{ width: '16px', height: '16px' }} />
-            <span>EXPORTAR EXCEL</span>
+            <FileSpreadsheet style={{ width: '16px', height: '16px' }} aria-hidden="true" />
+            <span className="hidden sm:inline">EXPORTAR EXCEL</span>
             <ChevronDown
+              aria-hidden="true"
               style={{
                 width: '14px',
                 height: '14px',

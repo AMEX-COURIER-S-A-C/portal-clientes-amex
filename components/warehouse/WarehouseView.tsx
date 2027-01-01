@@ -1134,19 +1134,19 @@ export default function WarehouseView({
         </div>
 
         {/* Fila 3: Botones de Acción TIB */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', flexWrap: 'wrap' }}>
+        <div className="flex items-center justify-center sm:justify-start gap-2.5 pt-1 flex-wrap">
           <button
             type="button"
             onClick={triggerSearchFromUi}
             disabled={isSearching}
-            className="w-auto amex-focus-ring"
+            aria-label={isSearching ? 'Buscando paquetes' : 'Buscar paquetes'}
+            title={isSearching ? 'Buscando...' : 'Buscar'}
+            className="w-auto amex-focus-ring px-3 sm:px-6 py-[9px] min-w-[42px] min-h-[42px] inline-flex items-center justify-center gap-1.5"
             style={{
               backgroundColor: isSearching ? '#374151' : '#1e2229',
               color: '#ffffff',
               border: 'none',
               borderRadius: '6px',
-              padding: '9px 24px',
-              minHeight: '42px',
               fontSize: '13px',
               fontWeight: 700,
               letterSpacing: '0.4px',
@@ -1154,19 +1154,18 @@ export default function WarehouseView({
               boxShadow: '0 2px 4px rgba(0,0,0,0.15)',
               transition: 'all 0.15s ease',
               textAlign: 'center',
-              justifyContent: 'center',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
             }}
           >
             {isSearching ? (
               <>
-                <RefreshCw style={{ width: '13px', height: '13px', animation: 'spin 1s linear infinite' }} aria-hidden="true" />
-                <span>BUSCANDO...</span>
+                <RefreshCw style={{ width: '15px', height: '15px', animation: 'spin 1s linear infinite' }} aria-hidden="true" />
+                <span className="hidden sm:inline">BUSCANDO...</span>
               </>
             ) : (
-              <span>BUSCAR</span>
+              <>
+                <Search className="sm:hidden" style={{ width: '16px', height: '16px' }} aria-hidden="true" />
+                <span className="hidden sm:inline">BUSCAR</span>
+              </>
             )}
           </button>
 
@@ -1198,28 +1197,29 @@ export default function WarehouseView({
           <button
             type="button"
             aria-expanded={showAdvancedFilters}
+            aria-label={
+              advancedFiltersCount > 0
+                ? `Filtros y fechas (${advancedFiltersCount} activos)`
+                : 'Filtros y fechas'
+            }
+            title="Filtros y fechas"
             onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            className="w-auto amex-focus-ring"
+            className="w-auto amex-focus-ring px-3 sm:px-4 py-2 min-w-[42px] min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-[7px]"
             style={{
               backgroundColor: showAdvancedFilters || advancedFiltersCount > 0 ? '#fff7ed' : '#ffffff',
               color: showAdvancedFilters || advancedFiltersCount > 0 ? '#c2410c' : '#374151',
               border: showAdvancedFilters || advancedFiltersCount > 0 ? '1.5px solid #ff5722' : '1px solid #d1d5db',
               borderRadius: '6px',
-              padding: '8px 16px',
-              minHeight: '42px',
               fontSize: '13px',
               fontWeight: 700,
               letterSpacing: '0.3px',
               cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
               boxShadow: showAdvancedFilters ? '0 1px 3px rgba(234, 88, 12, 0.15)' : 'none',
               transition: 'all 0.15s ease',
             }}
           >
-            <SlidersHorizontal style={{ width: '14px', height: '14px', color: showAdvancedFilters || advancedFiltersCount > 0 ? '#ea580c' : '#4b5563' }} aria-hidden="true" />
-            <span>FILTROS Y FECHAS</span>
+            <SlidersHorizontal style={{ width: '15px', height: '15px', color: showAdvancedFilters || advancedFiltersCount > 0 ? '#ea580c' : '#4b5563' }} aria-hidden="true" />
+            <span className="hidden sm:inline">FILTROS Y FECHAS</span>
             {advancedFiltersCount > 0 && (
               <span
                 style={{
@@ -1252,26 +1252,22 @@ export default function WarehouseView({
             <button
               type="button"
               onClick={handleClearFilters}
-              className="w-auto amex-focus-ring"
+              aria-label="Limpiar todos los filtros"
+              title="Limpiar todos los filtros"
+              className="w-auto amex-focus-ring px-3 sm:px-[18px] py-2 min-w-[42px] min-h-[42px] inline-flex items-center justify-center gap-1.5"
               style={{
                 backgroundColor: '#ffffff',
                 color: '#4b5563',
                 border: '1px solid #d1d5db',
                 borderRadius: '6px',
-                padding: '8px 18px',
-                minHeight: '42px',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
                 transition: 'all 0.15s ease',
               }}
             >
-              <FilterX style={{ width: '14px', height: '14px', color: '#6b7280' }} aria-hidden="true" />
-              <span>LIMPIAR TODO</span>
+              <FilterX style={{ width: '15px', height: '15px', color: '#6b7280' }} aria-hidden="true" />
+              <span className="hidden sm:inline">LIMPIAR TODO</span>
             </button>
           )}
         </div>
